@@ -10,16 +10,16 @@
 <main class="app" id="home">
 <header>
 <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><span>AURORA <b>MUSIC</b></span></div>
-<button class="icon-button" type="button" aria-label="Профиль"><i data-lucide="user-round"></i></button>
+<button class="icon-button" type="button" aria-label="Профиль"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></button>
 </header>
 <section class="hero">
 <div class="eyebrow">MUSIC DISCOVERY ENGINE</div>
 <h1>Найди свою<br><span>музыку.</span></h1>
 <p>Один поиск — все подключённые источники.</p>
 <form id="search-form" class="search">
-<span class="search-symbol" aria-hidden="true"><i data-lucide="search"></i></span>
+<span class="search-symbol" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></span>
 <input id="query" autocomplete="off" placeholder="Название песни или исполнитель…" aria-label="Поиск музыки">
-<button type="submit" aria-label="Найти"><i data-lucide="arrow-right"></i></button>
+<button type="submit" aria-label="Найти"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
 </form>
 <div class="hint">Ищи по полному названию или нескольким словам</div>
 </section>
@@ -28,16 +28,15 @@
 <div class="chips"><button type="button">Phonk</button><button type="button">Hardstyle</button><button type="button">Jumpstyle</button><button type="button">Uptempo</button></div>
 </section>
 <section id="results" class="results" aria-live="polite">
-<div class="empty"><div class="empty-icon"><i data-lucide="music-2"></i></div><h3>Что будем искать?</h3><p>Введи название трека или имя исполнителя.</p></div>
+<div class="empty"><div class="empty-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="18" r="4"/><path d="M12 18V2l8-2v16"/><circle cx="16" cy="16" r="4"/></svg></div><h3>Что будем искать?</h3><p>Введи название трека или имя исполнителя.</p></div>
 </section>
 <nav class="bottom-nav" aria-label="Основная навигация">
-<a class="active" href="#home" aria-label="Главная"><i data-lucide="house"></i><small>Главная</small></a>
-<a href="#search-form" aria-label="Поиск"><i data-lucide="search"></i><small>Поиск</small></a>
-<a href="#downloads" aria-label="Загрузки"><i data-lucide="download"></i><small>Загрузки</small></a>
-<a href="#favorites" aria-label="Избранное"><i data-lucide="heart"></i><small>Избранное</small></a>
-<a href="#profile" aria-label="Профиль"><i data-lucide="user-round"></i><small>Профиль</small></a>
+<a class="active" href="#home" aria-label="Главная"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z"/></svg><small>Главная</small></a>
+<a href="#search-form" aria-label="Поиск"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><small>Поиск</small></a>
+<a href="#downloads" aria-label="Загрузки"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg><small>Загрузки</small></a>
+<a href="#favorites" aria-label="Избранное"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg><small>Избранное</small></a>
+<a href="#profile" aria-label="Профиль"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg><small>Профиль</small></a>
 </nav>
 </main>
-<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 <script src="/assets/app.js"></script>
 </body></html>

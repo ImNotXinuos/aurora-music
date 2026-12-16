@@ -4,12 +4,13 @@ from difflib import SequenceMatcher
 
 from app.config import settings
 from app.providers.base import Track
-from app.providers import audius, itunes, soundcloud, youtube, spotify
+from app.providers import audius, deezer, itunes, soundcloud, youtube, spotify
 
 MIN_BITRATE_KBPS = 256
 PROVIDER_TIMEOUT_SECONDS = 12
 PROVIDERS = (
     ("Apple Music catalog", itunes.search, True),
+    ("Deezer catalog", deezer.search, True),
     ("Audius", audius.search, True),
     ("SoundCloud", soundcloud.search, bool(
         settings.soundcloud_token or

@@ -20,7 +20,7 @@ The frontend is published from public/ and served as static files by Vercel's CD
 1. Import this repository into Vercel.
 2. Add environment variables from .env.example in Vercel Project Settings. BOT_TOKEN and WEBHOOK_SECRET are required for Telegram. Add provider credentials for catalogues you want to search.
 3. Set WEBAPP_URL to the deployed HTTPS origin and deploy.
-4. Run once from a temporary Python environment: python -m scripts.set_webhook. This registers Telegram's webhook; it does not start a permanent process.
+4. Register the webhook by sending POST to `/api/setup-webhook` with header `X-Aurora-Setup-Secret: <WEBHOOK_SECRET>`. The endpoint securely calls Telegram `setWebhook`; it does not start polling or require a permanently running process. You can also use `python -m scripts.set_webhook` from a temporary Python environment.
 
 API: POST /api/search, GET /api/providers, GET /api/download/audius/{track_id}, POST /api/webhook, GET /api/health.
 

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090a16">
+<title>AURORA MUSIC — подключение Telegram</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#090a16;color:#f5f5fb;font:16px system-ui,-apple-system,sans-serif}.panel{width:min(100%,440px);padding:28px;border:1px solid #ffffff20;border-radius:22px;background:#111426;box-shadow:0 24px 80px #0008}h1{font-size:25px;margin:0 0 10px}p{color:#aeb3c9;line-height:1.55}.field{width:100%;margin:12px 0;padding:15px;border:1px solid #ffffff2a;border-radius:12px;background:#090d1c;color:white;font:inherit}.btn{width:100%;padding:15px;border:0;border-radius:12px;background:#8b7cff;color:#fff;font-weight:700;font-size:16px}.btn:disabled{opacity:.6}.status{margin-top:16px;white-space:pre-wrap;overflow-wrap:anywhere;color:#c9c7ff}.back{display:inline-block;margin-top:18px;color:#b9b1ff}
+</style>
+</head>
+<body>
+<main class="panel">
+<h1>Подключение Telegram</h1>
+<p>Введи тот же <b>WEBHOOK_SECRET</b>, который добавил в Vercel. Он будет отправлен только в защищённом HTTPS-запросе и не сохранится на этой странице.</p>
+<form id="setup">
+<input class="field" id="secret" type="password" placeholder="WEBHOOK_SECRET" autocomplete="off" required>
+<button class="btn" id="submit" type="submit">Подключить бота</button>
+</form>
+<div class="status" id="status" role="status" aria-live="polite"></div>
+<a class="back" href="/">← Вернуться в AURORA MUSIC</a>
+</main>
+<script>
+const form=document.getElementById('setup');
+const secret=document.getElementById('secret');
+const button=document.getElementById('submit');
+const status=document.getElementById('status');
+form.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const value=secret.value.trim();
+ if(!value)return;
+ button.disabled=true;button.textContent='Подключаем…';status.textContent='';
+ try{
+  const response=await fetch('/api/setup-webhook',{method:'POST',headers:{'X-Aurora-Setup-Secret':value}});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.detail||('HTTP '+response.status));
+  status.textContent='Готово! Telegram webhook зарегистрирован. Бот подключён.';
+  form.reset();
+ }catch(error){
+  status.textContent='Не удалось подключить: '+error.message;
+ }finally{
+  button.disabled=false;button.textContent='Подключить бота';
+ }
+});
+</script>
+</body>
+</html>

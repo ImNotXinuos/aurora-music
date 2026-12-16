@@ -59,3 +59,10 @@ img.icon{display:block;width:21px;height:21px;flex:none;object-fit:contain}
 .bottom-nav a:not(.active) img.icon{filter:grayscale(1) brightness(.8)}
 .favorite-button img.icon{width:18px;height:18px}
 .favorite-button.is-saved img.icon{filter:sepia(1) saturate(7) hue-rotate(285deg)}
+
+.provider-status{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 16px}
+.provider-chip{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border:1px solid rgba(255,255,255,.09);border-radius:999px;background:rgba(255,255,255,.035);color:#aaa4bd;font-size:11px;line-height:1.2}
+.provider-ok{color:#8ce4b5;border-color:rgba(91,205,147,.2);background:rgba(48,154,103,.08)}
+.provider-no_results{color:#b9b1d1}
+.provider-needs_credentials{color:#d7b978;border-color:rgba(215,185,120,.2);background:rgba(215,185,120,.06)}
+.provider-timeout,.provider-unavailable{color:#e49b9b;border-color:rgba(228,155,155,.2);background:rgba(228,155,155,.06)}

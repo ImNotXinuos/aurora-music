@@ -18,3 +18,13 @@ header{display:flex;align-items:center;justify-content:space-between}.brand{disp
 @keyframes card-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 @media(min-width:600px){.app{padding-top:32px}.hero{padding-top:95px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.track-meta{font-size:10px!important;letter-spacing:.04em;margin-top:10px!important;color:#9da4c0!important}
+.track-source-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.source-link,.download-link{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border-radius:9px;border:1px solid var(--line);background:#ffffff08;color:#c9c0ff;text-decoration:none;font-size:10px;transition:background .18s ease,border-color .18s ease}
+.source-link:active,.download-link:active{background:#a18bff22}
+.download-link{margin-top:8px;color:#8ce4cf;border-color:#65d8bf44;background:#65d8bf0d}
+.track-info{flex:1}
+.track-info .track-sources{display:none}
+.results[aria-busy="true"] .empty-icon [data-lucide]{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}

@@ -223,35 +223,78 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
                     return
 
                 length = response.headers.get("content-length")
-                if length and length.isdigit() and int(length) > MAX_SOURCE_BYTES:
+                expected_size = int(length) if length and length.isdigit() else 0
+                if expected_size > MAX_SOURCE_BYTES:
                     await progress.edit_text("Исходный файл слишком большой для обработки (250 МБ). Выбери другую версию.")
                     return
-
-                iterator = response.aiter_bytes(chunk_size=64 * 1024)
-                try:
-                    first_chunk = await anext(iterator)
-                except StopAsyncIteration:
-                    await progress.edit_text("Источник вернул пустой файл.")
+                if expected_size > MAX_AUDIO_BYTES and lossless:
+                    await progress.edit_text("Lossless-файл больше лимита Telegram (48 МБ). Отключи Lossless и выбери обычную версию.")
                     return
 
-                extension = _audio_extension(content_type, destination, first_chunk)
-                with tempfile.NamedTemporaryFile(mode="wb", suffix=extension, delete=False) as audio_file:
-                    temp_path = audio_file.name
-                    size = len(first_chunk)
-                    audio_file.write(first_chunk)
-                    if size > MAX_SOURCE_BYTES:
-                        await progress.edit_text("Исходный файл слишком большой для обработки (250 МБ). Выбери другую версию.")
+                # For known oversized files, pipe the source directly into FFmpeg.
+                # This overlaps downloading and encoding instead of doing them sequentially.
+                streamed_compression = expected_size > MAX_AUDIO_BYTES
+                source_size = 0
+                if streamed_compression:
+                    await progress.edit_text("🎚 Скачиваю и сжимаю файл одновременно…")
+                    fd, compressed_path = tempfile.mkstemp(suffix=".mp3")
+                    os.close(fd)
+                    process = await asyncio.create_subprocess_exec(
+                        imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-y",
+                        "-i", "pipe:0", "-vn", "-codec:a", "libmp3lame",
+                        "-b:a", "96k", "-ac", "2", "-ar", "44100", "-f", "mp3",
+                        compressed_path,
+                        stdin=asyncio.subprocess.PIPE,
+                        stdout=asyncio.subprocess.DEVNULL,
+                        stderr=asyncio.subprocess.DEVNULL,
+                    )
+                    try:
+                        async for chunk in response.aiter_bytes(chunk_size=256 * 1024):
+                            source_size += len(chunk)
+                            if source_size > MAX_SOURCE_BYTES:
+                                process.kill()
+                                await process.wait()
+                                await progress.edit_text("Исходный файл слишком большой для обработки (250 МБ). Выбери другую версию.")
+                                return
+                            process.stdin.write(chunk)
+                            await process.stdin.drain()
+                        process.stdin.close()
+                        await process.wait()
+                    except Exception:
+                        if process.returncode is None:
+                            process.kill()
+                            await process.wait()
+                        raise
+                    if process.returncode != 0 or not os.path.exists(compressed_path) or os.path.getsize(compressed_path) > MAX_AUDIO_BYTES:
+                        await progress.edit_text("Не удалось уменьшить файл до лимита Telegram. Попробуй другую версию.")
                         return
-                    async for chunk in iterator:
-                        size += len(chunk)
-                        if size > MAX_SOURCE_BYTES:
+                    extension = ".mp3"
+                else:
+                    iterator = response.aiter_bytes(chunk_size=256 * 1024)
+                    try:
+                        first_chunk = await anext(iterator)
+                    except StopAsyncIteration:
+                        await progress.edit_text("Источник вернул пустой файл.")
+                        return
+
+                    extension = _audio_extension(content_type, destination, first_chunk)
+                    with tempfile.NamedTemporaryFile(mode="wb", suffix=extension, delete=False) as audio_file:
+                        temp_path = audio_file.name
+                        source_size = len(first_chunk)
+                        audio_file.write(first_chunk)
+                        if source_size > MAX_SOURCE_BYTES:
                             await progress.edit_text("Исходный файл слишком большой для обработки (250 МБ). Выбери другую версию.")
                             return
-                        audio_file.write(chunk)
+                        async for chunk in iterator:
+                            source_size += len(chunk)
+                            if source_size > MAX_SOURCE_BYTES:
+                                await progress.edit_text("Исходный файл слишком большой для обработки (250 МБ). Выбери другую версию.")
+                                return
+                            audio_file.write(chunk)
 
-        send_path = temp_path
-        send_extension = extension
-        if os.path.getsize(temp_path) > MAX_AUDIO_BYTES:
+        send_path = compressed_path or temp_path
+        send_extension = ".mp3" if compressed_path else extension
+        if temp_path and os.path.getsize(temp_path) > MAX_AUDIO_BYTES:
             if lossless:
                 await progress.edit_text("Lossless-файл больше лимита Telegram (48 МБ). Отключи Lossless и выбери обычную версию.")
                 return
@@ -277,7 +320,7 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
         filename = f"{title} - {artist}{send_extension}"
         upload = FSInputFile(send_path, filename=filename)
 
-        logging.info("download: received bytes=%s sent_bytes=%s extension=%s", os.path.getsize(temp_path), os.path.getsize(send_path), send_extension)
+        logging.info("download: received bytes=%s sent_bytes=%s extension=%s", source_size, os.path.getsize(send_path), send_extension)
         if send_extension in {".mp3", ".m4a"}:
             try:
                 await callback.bot.send_audio(

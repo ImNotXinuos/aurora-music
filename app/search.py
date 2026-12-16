@@ -13,6 +13,7 @@ PROVIDER_TIMEOUT_SECONDS = 12
 SEARCH_CACHE_TTL_SECONDS = 45
 SEARCH_CACHE_MAX_ENTRIES = 128
 _SEARCH_CACHE: dict[str, tuple[float, dict]] = {}
+_SEARCH_INFLIGHT: dict[str, asyncio.Task] = {}
 PROVIDERS = (
     ("Apple Music catalog", itunes.search, True),
     ("Deezer catalog", deezer.search, True),
@@ -169,3 +170,9 @@ async def search_tracks_with_status(query: str) -> dict:
         if task.done() and _SEARCH_INFLIGHT.get(cache_key) is task:
             _SEARCH_INFLIGHT.pop(cache_key, None)
 
+
+
+async def search_tracks(query: str) -> list[dict]:
+    """Compatibility helper used by the Telegram bot: return only track rows."""
+    payload = await search_tracks_with_status(query)
+    return payload["results"]

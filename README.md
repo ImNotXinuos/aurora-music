@@ -11,6 +11,10 @@ Telegram music finder + Web App. The bot uses Telegram Webhooks on serverless fu
 
 Providers without credentials are skipped. Provider failures are isolated. Similar title/artist matches are grouped. A download is shown only when a provider explicitly identifies a permitted downloadable file and reports at least 256 kbps (or lossless). These catalogue adapters currently do not claim downloadable files, so downloads remain unavailable until a lawful download-capable provider is connected. No DRM/paywall circumvention or fake upsampling.
 
+## Web App hosting
+
+The frontend is published from `public/` and served as static files by Vercel's CDN; `/api/*` and `/health` are routed to the FastAPI serverless function. The original editable frontend sources remain in `web/`.
+
 ## Serverless deploy
 
 1. Import this repository into Vercel (Other preset, repository root).

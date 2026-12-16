@@ -171,10 +171,13 @@ def _audio_extension(content_type: str, url: str, first_bytes: bytes) -> str:
 
 
 async def _send_track(callback: CallbackQuery, track: dict, track_id: str) -> None:
+    logging.info("download: start track_id=%s", track_id)
     progress = await callback.message.answer("⬇️ Проверяю источник и загружаю аудиофайл…")
     temp_path = None
     try:
+        logging.info("download: resolving provider URL")
         destination = await resolve_verified_download(track_id)
+        logging.info("download: resolver finished available=%s", bool(destination))
         if not destination:
             await progress.edit_text(
                 "Источник не предоставил доступную прямую загрузку этого трека "
@@ -189,8 +192,10 @@ async def _send_track(callback: CallbackQuery, track: dict, track_id: str) -> No
 
         async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=15), follow_redirects=True) as client:
             async with client.stream("GET", destination) as response:
+                logging.info("download: file response status=%s", response.status_code)
                 response.raise_for_status()
                 content_type = response.headers.get("content-type", "").lower()
+                logging.info("download: content_type=%s", content_type)
                 if not (content_type.startswith("audio/") or "octet-stream" in content_type):
                     await progress.edit_text("Источник вернул не аудиофайл. Выбери другой трек.")
                     return
@@ -227,6 +232,7 @@ async def _send_track(callback: CallbackQuery, track: dict, track_id: str) -> No
         filename = f"{title} - {artist}{extension}"
         upload = FSInputFile(temp_path, filename=filename)
 
+        logging.info("download: received bytes=%s extension=%s", os.path.getsize(temp_path), extension)
         if extension in {".mp3", ".m4a"}:
             try:
                 await callback.bot.send_audio(
@@ -246,6 +252,7 @@ async def _send_track(callback: CallbackQuery, track: dict, track_id: str) -> No
                 document=upload,
                 caption=f"🎵 {title} — {artist}",
             )
+        logging.info("download: Telegram upload completed")
         await progress.delete()
     finally:
         if temp_path:
@@ -330,36 +337,48 @@ async def lossless_callback(callback: CallbackQuery) -> None:
 
 @dp.callback_query(F.data.startswith("pick:"))
 async def pick_result(callback: CallbackQuery) -> None:
-    _, offset, page, mode_code, lossless = (callback.data or "").split(":")
-    query = _query_from_message(callback.message)
-    if not query:
-        await callback.answer("Не удалось восстановить запрос.", show_alert=True)
-        return
-    mode = {"r": "relevance", "a": "artist", "t": "title"}.get(mode_code, "relevance")
-    await callback.answer("Проверяю выбранный трек…")
-    tracks = await search_tracks(query)
-    if lossless == "1":
-        tracks = [track for track in tracks if any(option.get("lossless") for option in _options(track))]
-    tracks = _sort_tracks(tracks, query, mode)
-    index = int(page) * 10 + int(offset)
-    if index < 0 or index >= len(tracks):
-        await callback.message.answer("Этот результат больше не найден. Повтори поиск.")
-        return
-    track = tracks[index]
-    option = _best_option(track)
-    if not option:
-        await callback.message.answer(
-            "Для этого результата нет разрешённой загрузки в подтверждённом качестве 256 kbps+ или lossless."
-        )
-        return
+    logging.info("pick: callback received data=%s", callback.data)
     try:
+        _, offset, page, mode_code, lossless = (callback.data or "").split(":")
+        query = _query_from_message(callback.message)
+        if not query:
+            await callback.answer("Не удалось восстановить поисковый запрос.", show_alert=True)
+            return
+        mode = {"r": "relevance", "a": "artist", "t": "title"}.get(mode_code, "relevance")
+        await callback.answer("Проверяю выбранный трек…")
+        logging.info("pick: searching query=%r", query)
+        tracks = await search_tracks(query)
+        logging.info("pick: search returned tracks=%s", len(tracks))
+        if lossless == "1":
+            tracks = [track for track in tracks if any(option.get("lossless") for option in _options(track))]
+        tracks = _sort_tracks(tracks, query, mode)
+        index = int(page) * 10 + int(offset)
+        if index < 0 or index >= len(tracks):
+            await callback.message.answer("Этот результат больше не найден. Повтори поиск.")
+            return
+        track = tracks[index]
+        logging.info("pick: selected title=%r artist=%r", track.get("title"), track.get("artist"))
+        option = _best_option(track)
+        if not option:
+            logging.warning("pick: selected result has no permitted download option")
+            await callback.message.answer(
+                "Для этого результата нет разрешённой загрузки в подтверждённом качестве 256 kbps+ или lossless."
+            )
+            return
+        logging.info("pick: authorized download option found")
         await _send_track(callback, track, option["track_id"])
     except Exception as exc:
-        logging.exception("AURORA MUSIC failed to deliver selected track")
-        await callback.message.answer(
-            f"Не удалось отправить файл. Ошибка: {type(exc).__name__}. "
-            "Попробуй другой результат."
-        )
+        logging.exception("AURORA MUSIC pick handler failed")
+        try:
+            await callback.message.answer(
+                f"Не удалось обработать выбор трека: {type(exc).__name__}. Попробуй ещё раз."
+            )
+        except Exception:
+            logging.exception("Could not send pick failure notice")
+        try:
+            await callback.answer("Не удалось обработать трек. Попробуй ещё раз.", show_alert=True)
+        except Exception:
+            pass
 
 
 @dp.message()

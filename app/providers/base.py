@@ -13,6 +13,7 @@ class Track:
     downloadable: bool = False
     download_url: str | None = None
     lossless: bool = False
+    provider_track_id: str | None = None
 
 class MusicProvider(Protocol):
     name: str

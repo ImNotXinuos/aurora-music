@@ -48,3 +48,14 @@ svg.icon{display:block;width:21px;height:21px;flex:none;fill:none;stroke:current
 .favorite-button svg.icon{width:18px;height:18px}
 .clear-local-data{margin-top:16px;padding:11px 15px;border:1px solid #ff7b8b55;border-radius:12px;background:#ff7b8b12;color:#ff9eaa;font:inherit;font-size:12px;cursor:pointer}
 .bottom-nav a{cursor:pointer}
+
+/* Lucide library SVG files (kept locally, not drawn inline by the app) */
+img.icon{display:block;width:21px;height:21px;flex:none;object-fit:contain}
+.search-symbol img.icon{width:23px;height:23px}
+.bottom-nav img.icon{width:22px;height:22px}
+.icon-button img.icon{width:19px;height:19px}
+.empty-icon img.icon{width:34px;height:34px}
+.track-art-placeholder img.icon{width:28px;height:28px}
+.bottom-nav a:not(.active) img.icon{filter:grayscale(1) brightness(.8)}
+.favorite-button img.icon{width:18px;height:18px}
+.favorite-button.is-saved img.icon{filter:sepia(1) saturate(7) hue-rotate(285deg)}

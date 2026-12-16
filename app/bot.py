@@ -415,7 +415,7 @@ async def page_callback(callback: CallbackQuery) -> None:
         return
     mode = {"r": "relevance", "a": "artist", "t": "title"}.get(mode_code, "relevance")
     await callback.answer("Загружаю страницу…")
-    tracks = await search_tracks(query)
+    tracks = await _cached_search(callback.message.chat.id, query)
     text, keyboard, _ = _render_results(query, tracks, int(page), mode, lossless == "1")
     await callback.message.edit_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
 
@@ -429,7 +429,7 @@ async def mode_callback(callback: CallbackQuery) -> None:
         return
     mode = {"r": "relevance", "a": "artist", "t": "title"}.get(mode_code, "relevance")
     await callback.answer()
-    tracks = await search_tracks(query)
+    tracks = await _cached_search(callback.message.chat.id, query)
     text, keyboard, _ = _render_results(query, tracks, int(page), mode, lossless == "1")
     await callback.message.edit_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
 
@@ -443,7 +443,7 @@ async def lossless_callback(callback: CallbackQuery) -> None:
         return
     mode = {"r": "relevance", "a": "artist", "t": "title"}.get(mode_code, "relevance")
     await callback.answer()
-    tracks = await search_tracks(query)
+    tracks = await _cached_search(callback.message.chat.id, query)
     text, keyboard, _ = _render_results(query, tracks, int(page), mode, enabled == "1")
     await callback.message.edit_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
 
@@ -464,7 +464,7 @@ async def pick_result(callback: CallbackQuery) -> None:
             # An expired callback query must not cancel the actual download.
             logging.warning("pick: callback acknowledgement expired; continuing: %s", ack_error)
         logging.info("pick: searching query=%r", query)
-        tracks = await search_tracks(query)
+        tracks = await _cached_search(callback.message.chat.id, query)
         # Match the visible list exactly; catalogue-only entries are removed
         # before page/offset calculations so a click cannot select another row.
         tracks = [track for track in tracks if _best_option(track)]

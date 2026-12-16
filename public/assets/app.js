@@ -57,9 +57,18 @@ function recordDownload(track,option){
   history.unshift({track,option,at:Date.now()});
   writeStore(STORE.downloads,history.slice(0,100));
 }
-function renderTracks(items,mode='search'){
+function renderTracks(items,mode='search',providerStatuses=[]){
   results.replaceChildren();
   results.setAttribute('aria-busy','false');
+  if(mode==='search'&&providerStatuses.length){
+    const statusRow=el('div','provider-status');
+    for(const provider of providerStatuses){
+      const labels={ok:'работает','no_results':'без совпадений',needs_credentials:'нужен ключ',timeout:'тайм-аут',unavailable:'недоступен'};
+      const chip=el('span','provider-chip provider-'+provider.status,(provider.name||'Источник')+' · '+(labels[provider.status]||'проверка'));
+      statusRow.append(chip);
+    }
+    results.append(statusRow);
+  }
   if(!items.length){
     const isFav=mode==='favorites';
     const isDownloads=mode==='downloads';
@@ -143,7 +152,7 @@ form.addEventListener('submit',async event=>{
   try{
     const response=await fetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query})});
     if(!response.ok)throw new Error('Search failed: '+response.status);
-    const data=await response.json();renderTracks(Array.isArray(data.results)?data.results:[]);
+    const data=await response.json();renderTracks(Array.isArray(data.results)?data.results:[],'search',Array.isArray(data.providers)?data.providers:[]);
   }catch{
     results.setAttribute('aria-busy','false');
     results.replaceChildren(emptyState('Не удалось выполнить поиск','Сервис временно недоступен. Попробуй ещё раз чуть позже.','search-x'));

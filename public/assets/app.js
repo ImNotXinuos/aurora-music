@@ -30,10 +30,16 @@ function trackKey(track){
 function externalLink(url,label,className='source-link'){
   if(!url)return null;
   try{
-    const parsed=new URL(url);
-    if(parsed.protocol!=='https:')return null;
     const link=el('a',className,label);
-    link.href=parsed.href;link.target='_blank';link.rel='noopener noreferrer';
+    if(url.startsWith('/api/download/audius/')){
+      if(!/^\/api\/download\/audius\/[A-Za-z0-9_-]{1,100}$/.test(url))return null;
+      link.href=url;
+    }else{
+      const parsed=new URL(url);
+      if(parsed.protocol!=='https:')return null;
+      link.href=parsed.href;
+    }
+    link.target='_blank';link.rel='noopener noreferrer';
     return link;
   }catch{return null;}
 }

@@ -86,12 +86,23 @@ async def text_message(message: Message) -> None:
             if source_buttons:
                 buttons.append(source_buttons[:2])
 
-            if track.get("download_options"):
-                qualities = [
-                    "Lossless" if item["lossless"] else f'{item["bitrate_kbps"]} kbps'
+            download_buttons = []
+            for option in track.get("download_options", []):
+                quality = "Lossless" if option.get("lossless") else f'{option.get("bitrate_kbps")} kbps'
+                download_url = option.get("url") or ""
+                if download_url.startswith("/api/download/") and settings.webapp_url:
+                    download_url = settings.webapp_url.rstrip("/") + download_url
+                download_url = safe_https(download_url)
+                if download_url:
+                    download_buttons.append(
+                        InlineKeyboardButton(text=f"Скачать · {quality}"[:60], url=download_url)
+                    )
+            if download_buttons:
+                buttons.append(download_buttons[:2])
+                lines.append("Доступно скачивание: " + ", ".join(
+                    "Lossless" if item.get("lossless") else f'{item.get("bitrate_kbps")} kbps'
                     for item in track["download_options"]
-                ]
-                lines.append("Доступно для загрузки: " + ", ".join(qualities))
+                ))
 
         markup = InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None
         await status.edit_text(

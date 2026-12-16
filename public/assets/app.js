@@ -13,15 +13,9 @@ function el(tag,cls,text){
   return node;
 }
 function iconMarkup(name,extraClass=''){
-  const paths={
-    'search-x':'<path d="m3 3 18 18"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
-    'music-2':'<circle cx="8" cy="18" r="4"/><path d="M12 18V2l8-2v16"/><circle cx="16" cy="16" r="4"/>',
-    'loader-circle':'<path d="M21 12a9 9 0 1 1-6.2-8.56"/>',
-    'heart':'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/>',
-    'heart-filled':'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" fill="currentColor"/>',
-    'download':'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'
-  };
-  return '<svg class="icon '+extraClass+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||'')+'</svg>';
+  const files={'search-x':'search','music-2':'audio-waveform','loader-circle':'loader-circle','heart':'heart','heart-filled':'heart','download':'download'};
+  const file=files[name]||'audio-waveform';
+  return '<img class="icon '+extraClass+'" src="/assets/icons/'+file+'.svg" alt="" aria-hidden="true">';
 }
 function readStore(key){
   try{const value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?value:[];}

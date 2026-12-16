@@ -1,6 +1,10 @@
 const form=document.querySelector('#search-form');
 const input=document.querySelector('#query');
 const results=document.querySelector('#results');
+const hero=document.querySelector('.hero');
+const genreSection=document.querySelector('.section');
+const navLinks=[...document.querySelectorAll('.bottom-nav a')];
+const STORE={favorites:'aurora:favorites:v1',downloads:'aurora:downloads:v1'};
 
 function el(tag,cls,text){
   const node=document.createElement(tag);
@@ -9,104 +13,154 @@ function el(tag,cls,text){
   return node;
 }
 function iconMarkup(name,extraClass=''){
-  const paths={"search-x":"<path d=\"m3 3 18 18\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.35-4.35\"/>","music-2":"<circle cx=\"8\" cy=\"18\" r=\"4\"/><path d=\"M12 18V2l8-2v16\"/><circle cx=\"16\" cy=\"16\" r=\"4\"/>","loader-circle":"<path d=\"M21 12a9 9 0 1 1-6.2-8.56\"/>"};
+  const paths={
+    'search-x':'<path d="m3 3 18 18"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
+    'music-2':'<circle cx="8" cy="18" r="4"/><path d="M12 18V2l8-2v16"/><circle cx="16" cy="16" r="4"/>',
+    'loader-circle':'<path d="M21 12a9 9 0 1 1-6.2-8.56"/>',
+    'heart':'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/>',
+    'heart-filled':'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" fill="currentColor"/>',
+    'download':'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'
+  };
   return '<svg class="icon '+extraClass+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||'')+'</svg>';
 }
-function externalLink(url,label,className='source-link'){
-  if(!url) return null;
-  try {
-    const parsed=new URL(url);
-    if(!['https:'].includes(parsed.protocol)) return null;
-    const link=el('a',className,label);
-    link.href=parsed.href;
-    link.target='_blank';
-    link.rel='noopener noreferrer';
-    return link;
-  } catch { return null; }
+function readStore(key){
+  try{const value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?value:[];}
+  catch{return [];}
 }
-function render(items){
+function writeStore(key,value){
+  try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}
+}
+function trackKey(track){
+  return track.id||[track.title,track.artist].map(v=>(v||'').toLocaleLowerCase()).join('::');
+}
+function externalLink(url,label,className='source-link'){
+  if(!url)return null;
+  try{
+    const parsed=new URL(url);
+    if(parsed.protocol!=='https:')return null;
+    const link=el('a',className,label);
+    link.href=parsed.href;link.target='_blank';link.rel='noopener noreferrer';
+    return link;
+  }catch{return null;}
+}
+function emptyState(title,description,icon='music-2'){
+  const empty=el('div','empty');
+  const visual=el('div','empty-icon');
+  visual.innerHTML=iconMarkup(icon);
+  empty.append(visual,el('h3','',title),el('p','',description));
+  return empty;
+}
+function toggleFavorite(track){
+  const saved=readStore(STORE.favorites);
+  const key=trackKey(track);
+  const exists=saved.some(item=>trackKey(item)===key);
+  const next=exists?saved.filter(item=>trackKey(item)!==key):[track,...saved].slice(0,300);
+  if(!writeStore(STORE.favorites,next))return false;
+  return !exists;
+}
+function recordDownload(track,option){
+  const history=readStore(STORE.downloads);
+  history.unshift({track,option,at:Date.now()});
+  writeStore(STORE.downloads,history.slice(0,100));
+}
+function renderTracks(items,mode='search'){
   results.replaceChildren();
   results.setAttribute('aria-busy','false');
   if(!items.length){
-    const empty=el('div','empty');
-    const icon=el('div','empty-icon');
-    icon.innerHTML=iconMarkup('search-x');
-    empty.append(icon,el('h3','','Ничего не найдено'),el('p','','Попробуй изменить запрос или добавить имя исполнителя.'));
-    results.append(empty);
+    const isFav=mode==='favorites';
+    const isDownloads=mode==='downloads';
+    results.append(emptyState(isFav?'Пока нет избранного':isDownloads?'Загрузок пока нет':'Ничего не найдено',
+      isFav?'Нажимай на сердечко у понравившихся треков.':isDownloads?'Здесь появятся треки, которые ты открывал по ссылке скачивания.':'Попробуй изменить запрос или добавить имя исполнителя.',
+      isFav?'heart':'search-x'));
     return;
   }
-  for(const track of items){
+  for(const entry of items){
+    const track=mode==='downloads'?entry.track:entry;
+    if(!track)continue;
     const card=el('article','track-card');
     if(track.artwork_url){
-      const image=el('img','track-art');
-      image.src=track.artwork_url;
-      image.alt='Обложка '+(track.title||'трека');
-      image.loading='lazy';
-      image.referrerPolicy='no-referrer';
-      card.append(image);
+      const image=el('img','track-art');image.src=track.artwork_url;image.alt='Обложка '+(track.title||'трека');image.loading='lazy';image.referrerPolicy='no-referrer';card.append(image);
     }else{
-      const cover=el('div','track-art track-art-placeholder');
-      cover.innerHTML=iconMarkup('music-2');
-      card.append(cover);
+      const cover=el('div','track-art track-art-placeholder');cover.innerHTML=iconMarkup('music-2');card.append(cover);
     }
     const body=el('div','track-info');
-    body.append(el('h3','',track.title||'Без названия'),el('p','',track.artist||'Неизвестный исполнитель'));
-    const sources=el('div','track-source-list');
-    for(const source of track.sources||[]){
-      const link=externalLink(source.url,source.name||'Источник');
-      if(link) sources.append(link);
+    const top=el('div','track-title-row');
+    top.append(el('h3','',track.title||'Без названия'));
+    const fav=el('button','favorite-button');
+    const saved=readStore(STORE.favorites).some(item=>trackKey(item)===trackKey(track));
+    fav.type='button';fav.setAttribute('aria-label',saved?'Убрать из избранного':'В избранное');fav.setAttribute('aria-pressed',String(saved));
+    fav.innerHTML=iconMarkup(saved?'heart-filled':'heart');
+    fav.addEventListener('click',()=>{
+      const active=toggleFavorite(track);
+      fav.innerHTML=iconMarkup(active?'heart-filled':'heart');
+      fav.classList.toggle('is-saved',active);
+      fav.setAttribute('aria-pressed',String(active));
+      fav.setAttribute('aria-label',active?'Убрать из избранного':'В избранное');
+      if(mode==='favorites'&&!active)renderTracks(readStore(STORE.favorites),'favorites');
+    });
+    fav.classList.toggle('is-saved',saved);top.append(fav);body.append(top,el('p','',track.artist||'Неизвестный исполнитель'));
+    if(mode==='downloads'&&entry.at){
+      body.append(el('p','track-meta','Открыто: '+new Date(entry.at).toLocaleString()));
+      const link=externalLink(entry.option?.url,'Открыть источник скачивания','download-link');if(link)body.append(link);
+    }else{
+      const sources=el('div','track-source-list');
+      for(const source of track.sources||[]){const link=externalLink(source.url,source.name||'Источник');if(link)sources.append(link);}
+      if(sources.childElementCount)body.append(el('p','track-meta','Найдено в источниках'),sources);
+      for(const option of track.download_options||[]){
+        const quality=option.lossless?'Lossless':(option.bitrate_kbps?option.bitrate_kbps+' kbps':'Высокое качество');
+        const link=externalLink(option.url,'Скачать · '+quality,'download-link');
+        if(link){link.addEventListener('click',()=>recordDownload(track,option));body.append(link);}
+      }
     }
-    if(sources.childElementCount){
-      const sourceLabel=el('p','track-meta','Найдено в источниках');
-      body.append(sourceLabel,sources);
-    }
-    const options=track.download_options||[];
-    for(const option of options){
-      const label=option.lossless?'Lossless':(option.bitrate_kbps?option.bitrate_kbps+' kbps':'Высокое качество');
-      const link=externalLink(option.url,'Скачать · '+label,'download-link');
-      if(link) body.append(link);
-    }
-    card.append(body);
-    results.append(card);
+    card.append(body);results.append(card);
+  }
+}
+function setPage(page){
+  navLinks.forEach(link=>link.classList.toggle('active',link.dataset.page===page));
+  const isHome=page==='home'||page==='search';
+  hero.hidden=!isHome;genreSection.hidden=!isHome;
+  if(page==='home'){results.replaceChildren(emptyState('Что будем искать?','Введи название трека или имя исполнителя.'));return;}
+  if(page==='search'){input.focus({preventScroll:true});return;}
+  if(page==='favorites'){
+    results.replaceChildren();renderTracks(readStore(STORE.favorites),'favorites');return;
+  }
+  if(page==='downloads'){
+    results.replaceChildren();renderTracks(readStore(STORE.downloads),'downloads');return;
+  }
+  if(page==='profile'){
+    results.replaceChildren();
+    const box=emptyState('Локальный профиль','Избранное и история загрузок хранятся на этом устройстве. Авторизация пока не подключена.','music-2');
+    const clear=el('button','clear-local-data','Очистить локальные данные');
+    clear.type='button';clear.addEventListener('click',()=>{
+      localStorage.removeItem(STORE.favorites);localStorage.removeItem(STORE.downloads);
+      setPage('profile');
+    });
+    box.append(clear);results.append(box);
   }
 }
 form.addEventListener('submit',async event=>{
   event.preventDefault();
-  const query=input.value.trim();
-  if(!query) return;
-  const loading=el('div','empty');
-  const icon=el('div','empty-icon');
-  icon.innerHTML=iconMarkup('loader-circle','spin-icon');
-  loading.append(icon,el('h3','','Ищем музыку'),el('p','','Проверяем доступные источники…'));
-  results.replaceChildren(loading);
-  results.setAttribute('aria-busy','true');
+  const query=input.value.trim();if(!query)return;
+  navLinks.forEach(link=>link.classList.toggle('active',link.dataset.page==='search'));
+  hero.hidden=false;genreSection.hidden=true;
+  const loading=emptyState('Ищем музыку','Проверяем доступные источники…','loader-circle');
+  loading.querySelector('.icon').classList.add('spin-icon');
+  results.replaceChildren(loading);results.setAttribute('aria-busy','true');
   try{
-    const response=await fetch('/api/search',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({query})
-    });
-    if(!response.ok) throw new Error('Search failed: '+response.status);
-    const data=await response.json();
-    render(Array.isArray(data.results)?data.results:[]);
-  }catch(error){
+    const response=await fetch('/api/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query})});
+    if(!response.ok)throw new Error('Search failed: '+response.status);
+    const data=await response.json();renderTracks(Array.isArray(data.results)?data.results:[]);
+  }catch{
     results.setAttribute('aria-busy','false');
-    const message=el('div','empty');
-    message.append(el('h3','','Не удалось выполнить поиск'),el('p','','Сервис временно недоступен. Попробуй ещё раз чуть позже.'));
-    results.replaceChildren(message);
+    results.replaceChildren(emptyState('Не удалось выполнить поиск','Сервис временно недоступен. Попробуй ещё раз чуть позже.','search-x'));
   }
 });
-document.querySelectorAll('.chips button').forEach(button=>{
-  button.addEventListener('click',()=>{
-    input.value=button.textContent.trim();
-    form.requestSubmit();
-  });
-});
-document.querySelectorAll('.bottom-nav a').forEach(link=>{
-  link.addEventListener('click',()=>{
-    document.querySelectorAll('.bottom-nav a').forEach(item=>item.classList.toggle('active',item===link));
-    if(link.getAttribute('href')==='#search-form'){
-      setTimeout(()=>input.focus({preventScroll:true}),80);
-    }
+document.querySelectorAll('.chips button').forEach(button=>button.addEventListener('click',()=>{input.value=button.textContent.trim();form.requestSubmit();}));
+navLinks.forEach(link=>{
+  const page=link.getAttribute('href').replace('#','');
+  link.dataset.page=page==='search-form'?'search':page;
+  link.addEventListener('click',event=>{
+    event.preventDefault();setPage(link.dataset.page);
+    if(link.dataset.page==='search')setTimeout(()=>input.focus({preventScroll:true}),40);
   });
 });

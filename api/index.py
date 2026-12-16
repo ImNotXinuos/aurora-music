@@ -1,5 +1,6 @@
 import hmac
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from aiogram import Bot
 from aiogram.types import Update
@@ -8,9 +9,10 @@ from aiogram.enums import ParseMode
 
 from app.bot import dp
 from app.config import settings
+from app.providers.audius import resolve_verified_download
 from app.search import PROVIDERS, search_tracks_with_status
 
-app = FastAPI(title="AURORA MUSIC Serverless", version="0.4.0")
+app = FastAPI(title="AURORA MUSIC Serverless", version="0.5.0")
 
 
 class SearchRequest(BaseModel):
@@ -43,6 +45,20 @@ async def search(request: SearchRequest):
         raise HTTPException(status_code=422, detail="Search query cannot be blank")
     payload = await search_tracks_with_status(query)
     return {"query": query, **payload}
+
+
+@app.get("/api/download/audius/{track_id}")
+async def download_audius(track_id: str):
+    try:
+        destination = await resolve_verified_download(track_id)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(
+            status_code=404,
+            detail="Загрузка недоступна: автор не разрешил скачивание или качество оригинала не подтверждено (нужно 256 kbps+ или lossless).",
+        )
+    return RedirectResponse(destination, status_code=302)
 
 
 @app.post("/api/webhook")

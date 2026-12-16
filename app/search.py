@@ -8,7 +8,6 @@ from app.config import settings
 from app.providers.base import Track
 from app.providers import audius, deezer, itunes, soundcloud, youtube, spotify
 
-MIN_BITRATE_KBPS = 256
 PROVIDER_TIMEOUT_SECONDS = 12
 SEARCH_CACHE_TTL_SECONDS = 45
 SEARCH_CACHE_MAX_ENTRIES = 128
@@ -96,9 +95,7 @@ def merge_tracks(groups: list[list[Track]], query: str = "") -> list[dict]:
         best = max(versions, key=lambda t: (t.lossless, t.bitrate_kbps or 0, bool(t.artwork_url)))
         options = [
             t for t in versions
-            if t.downloadable
-            and (t.lossless or (t.bitrate_kbps or 0) >= MIN_BITRATE_KBPS)
-            and t.download_url
+            if t.downloadable and t.download_url
         ]
         results.append({
             "id": identity(best),

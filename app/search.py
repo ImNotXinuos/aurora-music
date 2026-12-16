@@ -58,7 +58,7 @@ def merge_tracks(groups: list[list[Track]]) -> list[dict]:
             "artist": best.artist,
             "duration_seconds": best.duration_seconds,
             "artwork_url": best.artwork_url,
-            "sources": [{"name": t.source, "url": t.source_url} for t in versions if t.source_url],
+            "sources": [{"name": t.source, "url": t.source_url} for t in versions],
             "download_options": [
                 {"source": t.source, "bitrate_kbps": t.bitrate_kbps, "lossless": t.lossless, "url": t.download_url}
                 for t in options

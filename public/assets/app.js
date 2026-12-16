@@ -66,9 +66,9 @@ function recordDownload(track,option){
 function renderTracks(items,mode='search',providerStatuses=[]){
   results.replaceChildren();
   results.setAttribute('aria-busy','false');
-  if(mode==='search'&&providerStatuses.length){
+  if(mode==='search'&&providerStatuses.some(provider=>provider.status!=='needs_credentials')){
     const statusRow=el('div','provider-status');
-    for(const provider of providerStatuses){
+    for(const provider of providerStatuses.filter(provider=>provider.status!=='needs_credentials')){
       const labels={ok:'работает','no_results':'без совпадений',needs_credentials:'нужен ключ',timeout:'тайм-аут',unavailable:'недоступен'};
       const chip=el('span','provider-chip provider-'+provider.status,(provider.name||'Источник')+' · '+(labels[provider.status]||'проверка'));
       statusRow.append(chip);

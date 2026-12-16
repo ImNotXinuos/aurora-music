@@ -1,7 +1,9 @@
+import asyncio
 import logging
 import os
 import re
 import tempfile
+import imageio_ffmpeg
 from html import escape
 from urllib.parse import urlparse
 
@@ -22,7 +24,8 @@ from app.search import search_tracks
 dp = Dispatcher()
 DOWNLOAD_PATH = re.compile(r"^/api/download/(audius|archive|commons|openverse)/([A-Za-z0-9_.-]{1,180})$")
 QUERY_RE = re.compile(r"(?m)^🔎 Запрос: (.*)$")
-MAX_AUDIO_BYTES = 49 * 1024 * 1024
+MAX_AUDIO_BYTES = 48 * 1024 * 1024
+MAX_SOURCE_BYTES = 250 * 1024 * 1024
 
 
 def _query_from_message(message: Message) -> str:
@@ -176,10 +179,11 @@ def _audio_extension(content_type: str, url: str, first_bytes: bytes) -> str:
     return ".bin"
 
 
-async def _send_track(callback: CallbackQuery, track: dict, provider: str, track_id: str) -> None:
+async def _send_track(callback: CallbackQuery, track: dict, provider: str, track_id: str, lossless: bool = False) -> None:
     logging.info("download: start track_id=%s", track_id)
     progress = await callback.message.answer("⬇️ Проверяю источник и загружаю аудиофайл…")
     temp_path = None
+    compressed_path = None
     try:
         logging.info("download: resolving provider URL")
         if provider == "audius":
@@ -219,8 +223,8 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
                     return
 
                 length = response.headers.get("content-length")
-                if length and length.isdigit() and int(length) > MAX_AUDIO_BYTES:
-                    await progress.edit_text("Файл превышает лимит Telegram (49 МБ).")
+                if length and length.isdigit() and int(length) > MAX_SOURCE_BYTES:
+                    await progress.edit_text("Исходный файл слишком большой для обработки (250 МБ). Выбери другую версию.")
                     return
 
                 iterator = response.aiter_bytes(chunk_size=64 * 1024)
@@ -235,23 +239,46 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
                     temp_path = audio_file.name
                     size = len(first_chunk)
                     audio_file.write(first_chunk)
-                    if size > MAX_AUDIO_BYTES:
-                        await progress.edit_text("Файл превышает лимит Telegram (49 МБ).")
+                    if size > MAX_SOURCE_BYTES:
+                        await progress.edit_text("Исходный файл слишком большой для обработки (250 МБ). Выбери другую версию.")
                         return
                     async for chunk in iterator:
                         size += len(chunk)
-                        if size > MAX_AUDIO_BYTES:
-                            await progress.edit_text("Файл превышает лимит Telegram (49 МБ).")
+                        if size > MAX_SOURCE_BYTES:
+                            await progress.edit_text("Исходный файл слишком большой для обработки (250 МБ). Выбери другую версию.")
                             return
                         audio_file.write(chunk)
 
+        send_path = temp_path
+        send_extension = extension
+        if os.path.getsize(temp_path) > MAX_AUDIO_BYTES:
+            if lossless:
+                await progress.edit_text("Lossless-файл больше лимита Telegram (48 МБ). Отключи Lossless и выбери обычную версию.")
+                return
+            await progress.edit_text("🎚 Файл большой. Уменьшаю размер для отправки…")
+            fd, compressed_path = tempfile.mkstemp(suffix=".mp3")
+            os.close(fd)
+            process = await asyncio.create_subprocess_exec(
+                imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", temp_path, "-vn",
+                "-codec:a", "libmp3lame", "-b:a", "96k", "-ac", "2",
+                "-ar", "44100", "-f", "mp3", compressed_path,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+            )
+            _, stderr = await process.communicate()
+            if process.returncode != 0 or not os.path.exists(compressed_path) or os.path.getsize(compressed_path) > MAX_AUDIO_BYTES:
+                logging.warning("Audio compression failed: %s", (stderr or b"").decode("utf-8", errors="replace")[-1200:])
+                await progress.edit_text("Не удалось уменьшить файл до лимита Telegram. Попробуй другую версию.")
+                return
+            send_path = compressed_path
+            send_extension = ".mp3"
+
         title = str(track.get("title") or "Unknown")[:64]
         artist = str(track.get("artist") or "Unknown")[:64]
-        filename = f"{title} - {artist}{extension}"
-        upload = FSInputFile(temp_path, filename=filename)
+        filename = f"{title} - {artist}{send_extension}"
+        upload = FSInputFile(send_path, filename=filename)
 
-        logging.info("download: received bytes=%s extension=%s", os.path.getsize(temp_path), extension)
-        if extension in {".mp3", ".m4a"}:
+        logging.info("download: received bytes=%s sent_bytes=%s extension=%s", os.path.getsize(temp_path), os.path.getsize(send_path), send_extension)
+        if send_extension in {".mp3", ".m4a"}:
             try:
                 await callback.bot.send_audio(
                     chat_id=callback.message.chat.id,
@@ -262,7 +289,7 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
             except TelegramBadRequest:
                 await callback.bot.send_document(
                     chat_id=callback.message.chat.id,
-                    document=FSInputFile(temp_path, filename=filename),
+                    document=FSInputFile(send_path, filename=filename),
                 )
         else:
             await callback.bot.send_document(
@@ -273,11 +300,12 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
         logging.info("download: Telegram upload completed")
         await progress.delete()
     finally:
-        if temp_path:
-            try:
-                os.unlink(temp_path)
-            except OSError:
-                logging.exception("Could not remove temporary audio file")
+        for path in (temp_path, compressed_path):
+            if path:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    logging.exception("Could not remove temporary audio file")
 
 
 @dp.message(CommandStart())
@@ -387,7 +415,7 @@ async def pick_result(callback: CallbackQuery) -> None:
             )
             return
         logging.info("pick: authorized download option found")
-        await _send_track(callback, track, option["provider"], option["track_id"])
+        await _send_track(callback, track, option["provider"], option["track_id"], bool(option.get("lossless")))
     except Exception as exc:
         logging.exception("AURORA MUSIC pick handler failed")
         try:

@@ -152,7 +152,7 @@ async function setPage(page){
     await Promise.all(panels.map(node=>{
       const animation=node.animate(
         [{opacity:1,transform:'translate3d(0,0,0)'},{opacity:0,transform:'translate3d(0,9px,0)'}],
-        {duration:105,easing:'ease-in',fill:'forwards'}
+        {duration:150,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'}
       );
       return animation.finished.catch(()=>{});
     }));
@@ -163,8 +163,8 @@ async function setPage(page){
     const visible=[hero,genreSection,results].filter(node=>node&&!node.hidden);
     visible.forEach((node,index)=>{
       node.animate(
-        [{opacity:0,transform:'translate3d(0,13px,0) scale(.992)'},{opacity:1,transform:'translate3d(0,0,0) scale(1)'}],
-        {duration:260,delay:index*35,easing:'cubic-bezier(.2,.75,.25,1)'}
+        [{opacity:0,transform:'translate3d(0,24px,0) scale(.975)'},{opacity:1,transform:'translate3d(0,0,0) scale(1)'}],
+        {duration:380,delay:index*55,easing:'cubic-bezier(.16,1,.3,1)'}
       );
     });
   }

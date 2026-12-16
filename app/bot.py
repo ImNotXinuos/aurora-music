@@ -20,7 +20,7 @@ from app.providers.audius import resolve_verified_download
 from app.search import search_tracks
 
 dp = Dispatcher()
-DOWNLOAD_PATH = re.compile(r"^/api/download/(audius|archive|commons)/([A-Za-z0-9_.-]{1,180})$")
+DOWNLOAD_PATH = re.compile(r"^/api/download/(audius|archive|commons|openverse)/([A-Za-z0-9_.-]{1,180})$")
 QUERY_RE = re.compile(r"(?m)^🔎 Запрос: (.*)$")
 MAX_AUDIO_BYTES = 49 * 1024 * 1024
 
@@ -190,6 +190,9 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
         elif provider == "commons":
             from app.providers.wikimedia_commons import resolve_download
             destination = await resolve_download(int(track_id))
+        elif provider == "openverse":
+            from app.providers.openverse import resolve_download
+            destination = await resolve_download(track_id)
         else:
             destination = None
         logging.info("download: resolver finished provider=%s available=%s", provider, bool(destination))

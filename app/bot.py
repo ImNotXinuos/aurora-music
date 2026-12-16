@@ -1,13 +1,17 @@
+import logging
+import os
 import re
+import tempfile
 from html import escape
 from urllib.parse import urlparse
 
 import httpx
 from aiogram import Dispatcher, F
 from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (
-    BufferedInputFile, CallbackQuery, InlineKeyboardButton,
+    CallbackQuery, FSInputFile, InlineKeyboardButton,
     InlineKeyboardMarkup, Message, WebAppInfo,
 )
 
@@ -133,49 +137,122 @@ async def _search_and_render(message: Message, query: str, page: int = 0, mode: 
         await status.edit_text("Поиск временно недоступен. Попробуй немного позже.")
 
 
+def _audio_extension(content_type: str, url: str, first_bytes: bytes) -> str:
+    content_type = (content_type or "").split(";", 1)[0].strip().lower()
+    by_type = {
+        "audio/mpeg": ".mp3",
+        "audio/mp3": ".mp3",
+        "audio/mp4": ".m4a",
+        "audio/x-m4a": ".m4a",
+        "audio/flac": ".flac",
+        "audio/x-flac": ".flac",
+        "audio/wav": ".wav",
+        "audio/x-wav": ".wav",
+        "audio/aiff": ".aiff",
+    }
+    if content_type in by_type:
+        return by_type[content_type]
+    suffix = os.path.splitext(urlparse(url).path)[1].lower()
+    if suffix in {".mp3", ".m4a", ".flac", ".wav", ".aiff", ".ogg"}:
+        return suffix
+    if first_bytes.startswith(b"ID3") or (
+        len(first_bytes) > 1 and first_bytes[0] == 0xFF and first_bytes[1] & 0xE0 == 0xE0
+    ):
+        return ".mp3"
+    if first_bytes.startswith(b"fLaC"):
+        return ".flac"
+    if first_bytes.startswith(b"RIFF") and first_bytes[8:12] == b"WAVE":
+        return ".wav"
+    if len(first_bytes) >= 8 and first_bytes[4:8] == b"ftyp":
+        return ".m4a"
+    if first_bytes.startswith(b"FORM"):
+        return ".aiff"
+    return ".bin"
+
+
 async def _send_track(callback: CallbackQuery, track: dict, track_id: str) -> None:
-    destination = await resolve_verified_download(track_id)
-    if not destination:
-        await callback.message.answer(
-            "Скачивание недоступно: автор не разрешил загрузку или оригинал не подтверждён как 256 kbps+ / lossless."
-        )
-        return
+    progress = await callback.message.answer("⬇️ Проверяю источник и загружаю аудиофайл…")
+    temp_path = None
+    try:
+        destination = await resolve_verified_download(track_id)
+        if not destination:
+            await progress.edit_text(
+                "Источник не предоставил доступную прямую загрузку этого трека "
+                "в подтверждённом качестве 256 kbps+ или lossless."
+            )
+            return
 
-    parsed = urlparse(destination)
-    if parsed.scheme != "https" or not parsed.netloc:
-        await callback.message.answer("Источник вернул небезопасную ссылку. Файл не загружен.")
-        return
+        parsed = urlparse(destination)
+        if parsed.scheme != "https" or not parsed.netloc:
+            await progress.edit_text("Источник вернул небезопасную ссылку. Файл не загружен.")
+            return
 
-    async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-        async with client.stream("GET", destination) as response:
-            response.raise_for_status()
-            content_type = response.headers.get("content-type", "").lower()
-            if not (content_type.startswith("audio/") or "octet-stream" in content_type):
-                await callback.message.answer("Источник вернул не аудиофайл. Попробуй другой трек.")
-                return
-            chunks = []
-            size = 0
-            async for chunk in response.aiter_bytes():
-                size += len(chunk)
-                if size > MAX_AUDIO_BYTES:
-                    await callback.message.answer("Файл слишком большой для отправки через Telegram.")
+        async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=15), follow_redirects=True) as client:
+            async with client.stream("GET", destination) as response:
+                response.raise_for_status()
+                content_type = response.headers.get("content-type", "").lower()
+                if not (content_type.startswith("audio/") or "octet-stream" in content_type):
+                    await progress.edit_text("Источник вернул не аудиофайл. Выбери другой трек.")
                     return
-                chunks.append(chunk)
 
-    data = b"".join(chunks)
-    if not data:
-        await callback.message.answer("Источник вернул пустой файл.")
-        return
+                length = response.headers.get("content-length")
+                if length and length.isdigit() and int(length) > MAX_AUDIO_BYTES:
+                    await progress.edit_text("Файл превышает лимит Telegram (49 МБ).")
+                    return
 
-    title = str(track.get("title") or "Unknown")[:64]
-    artist = str(track.get("artist") or "Unknown")[:64]
-    audio = BufferedInputFile(data, filename="aurora_music_audio")
-    await callback.bot.send_audio(
-        chat_id=callback.message.chat.id,
-        audio=audio,
-        title=title,
-        performer=artist,
-    )
+                iterator = response.aiter_bytes(chunk_size=64 * 1024)
+                try:
+                    first_chunk = await anext(iterator)
+                except StopAsyncIteration:
+                    await progress.edit_text("Источник вернул пустой файл.")
+                    return
+
+                extension = _audio_extension(content_type, destination, first_chunk)
+                with tempfile.NamedTemporaryFile(mode="wb", suffix=extension, delete=False) as audio_file:
+                    temp_path = audio_file.name
+                    size = len(first_chunk)
+                    audio_file.write(first_chunk)
+                    if size > MAX_AUDIO_BYTES:
+                        await progress.edit_text("Файл превышает лимит Telegram (49 МБ).")
+                        return
+                    async for chunk in iterator:
+                        size += len(chunk)
+                        if size > MAX_AUDIO_BYTES:
+                            await progress.edit_text("Файл превышает лимит Telegram (49 МБ).")
+                            return
+                        audio_file.write(chunk)
+
+        title = str(track.get("title") or "Unknown")[:64]
+        artist = str(track.get("artist") or "Unknown")[:64]
+        filename = f"{title} - {artist}{extension}"
+        upload = FSInputFile(temp_path, filename=filename)
+
+        if extension in {".mp3", ".m4a"}:
+            try:
+                await callback.bot.send_audio(
+                    chat_id=callback.message.chat.id,
+                    audio=upload,
+                    title=title,
+                    performer=artist,
+                )
+            except TelegramBadRequest:
+                await callback.bot.send_document(
+                    chat_id=callback.message.chat.id,
+                    document=FSInputFile(temp_path, filename=filename),
+                )
+        else:
+            await callback.bot.send_document(
+                chat_id=callback.message.chat.id,
+                document=upload,
+                caption=f"🎵 {title} — {artist}",
+            )
+        await progress.delete()
+    finally:
+        if temp_path:
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                logging.exception("Could not remove temporary audio file")
 
 
 @dp.message(CommandStart())
@@ -277,8 +354,12 @@ async def pick_result(callback: CallbackQuery) -> None:
         return
     try:
         await _send_track(callback, track, option["track_id"])
-    except Exception:
-        await callback.message.answer("Не удалось получить аудиофайл от источника. Попробуй другой результат.")
+    except Exception as exc:
+        logging.exception("AURORA MUSIC failed to deliver selected track")
+        await callback.message.answer(
+            f"Не удалось отправить файл. Ошибка: {type(exc).__name__}. "
+            "Попробуй другой результат."
+        )
 
 
 @dp.message()

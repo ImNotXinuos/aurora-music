@@ -20,7 +20,7 @@ def test_itunes_catalog_parses_song_metadata():
     assert rows[0].downloadable is False
 
 
-def test_merges_same_track_and_filters_low_quality_downloads():
+def test_merges_same_track_and_keeps_any_original_download_bitrate():
     rows = merge_tracks([[
         Track("Night Drive", "Artist", source="YouTube", source_url="https://example.com/a"),
         Track("Night Drive", "Artist", source="Open audio", source_url="https://example.com/b",
@@ -31,8 +31,8 @@ def test_merges_same_track_and_filters_low_quality_downloads():
     ]])
     assert len(rows) == 1
     assert len(rows[0]["sources"]) == 3
-    assert len(rows[0]["download_options"]) == 1
-    assert rows[0]["download_options"][0]["bitrate_kbps"] == 320
+    assert len(rows[0]["download_options"]) == 2
+    assert {option["bitrate_kbps"] for option in rows[0]["download_options"]} == {128, 320}
 
 
 def test_empty_query_returns_empty_payload():
@@ -40,7 +40,7 @@ def test_empty_query_returns_empty_payload():
     assert result == {"results": [], "providers": []}
 
 
-def test_download_options_require_high_quality_and_url():
+def test_download_options_require_download_permission_and_url_not_minimum_bitrate():
     rows = merge_tracks([[
         Track("A", "B", source="no url", bitrate_kbps=320, downloadable=True),
         Track("C", "D", source="lossless", lossless=True, downloadable=True,

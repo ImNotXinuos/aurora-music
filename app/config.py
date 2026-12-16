@@ -9,6 +9,8 @@ class Settings:
     app_name: str = os.getenv("APP_NAME", "AURORA MUSIC")
     audius_api_key: str = os.getenv("AUDIUS_API_KEY", "")
     soundcloud_token: str = os.getenv("SOUNDCLOUD_ACCESS_TOKEN", "")
+    soundcloud_client_id: str = os.getenv("SOUNDCLOUD_CLIENT_ID", "")
+    soundcloud_client_secret: str = os.getenv("SOUNDCLOUD_CLIENT_SECRET", "")
     youtube_api_key: str = os.getenv("YOUTUBE_API_KEY", "")
     spotify_client_id: str = os.getenv("SPOTIFY_CLIENT_ID", "")
     spotify_client_secret: str = os.getenv("SPOTIFY_CLIENT_SECRET", "")

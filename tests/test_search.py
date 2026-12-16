@@ -2,7 +2,22 @@ import asyncio
 
 from app.providers.audius import inspect_quality
 from app.providers.base import Track
+from app.providers.itunes import parse_rows
 from app.search import merge_tracks, search_tracks_with_status
+
+
+def test_itunes_catalog_parses_song_metadata():
+    rows = parse_rows([{
+        "kind": "song", "trackName": "Night Drive", "artistName": "Artist",
+        "trackTimeMillis": 213000, "artworkUrl100": "https://example.com/cover.jpg",
+        "trackViewUrl": "https://music.apple.com/song/example",
+    }, {"kind": "feature-movie", "trackName": "Not music"}])
+    assert len(rows) == 1
+    assert rows[0].title == "Night Drive"
+    assert rows[0].artist == "Artist"
+    assert rows[0].duration_seconds == 213
+    assert rows[0].source == "Apple Music catalog"
+    assert rows[0].downloadable is False
 
 
 def test_merges_same_track_and_filters_low_quality_downloads():

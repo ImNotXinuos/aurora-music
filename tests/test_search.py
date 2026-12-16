@@ -1,5 +1,6 @@
 import asyncio
 
+from app.providers.audius import inspect_quality
 from app.providers.base import Track
 from app.search import merge_tracks, search_tracks_with_status
 
@@ -33,3 +34,11 @@ def test_download_options_require_high_quality_and_url():
     assert len(rows[0]["download_options"]) == 0
     assert len(rows[1]["download_options"]) == 1
     assert rows[1]["download_options"][0]["lossless"] is True
+
+
+def test_audius_quality_requires_explicit_metadata():
+    assert inspect_quality({"data": {"bitrate_kbps": 320}}) == (320, False)
+    assert inspect_quality({"data": {"bitrate_bps": 320000}}) == (320, False)
+    assert inspect_quality({"data": {"format": "audio/flac"}}) == (None, True)
+    assert inspect_quality({"data": {"bitrate_kbps": 128}}) == (128, False)
+    assert inspect_quality({"data": {"size": 50000000, "format": "audio/mpeg"}}) == (None, False)

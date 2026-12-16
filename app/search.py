@@ -1,38 +1,96 @@
 import asyncio
 import re
 from difflib import SequenceMatcher
+
+from app.config import settings
 from app.providers.base import Track
 from app.providers import audius, soundcloud, youtube, spotify
 
 MIN_BITRATE_KBPS = 256
-PROVIDERS = (audius.search, soundcloud.search, youtube.search, spotify.search)
+PROVIDER_TIMEOUT_SECONDS = 10
+PROVIDERS = (
+    ("Audius", audius.search, True),
+    ("SoundCloud", soundcloud.search, bool(settings.soundcloud_token)),
+    ("YouTube", youtube.search, bool(settings.youtube_api_key)),
+    ("Spotify", spotify.search, bool(settings.spotify_client_id and settings.spotify_client_secret)),
+)
+
 
 def normalize(value: str) -> str:
     return re.sub(r"[^a-z0-9а-я]+", " ", value.casefold()).strip()
 
+
 def identity(track: Track) -> str:
     return normalize(track.title) + "::" + normalize(track.artist)
 
+
 def same_track(a: Track, b: Track) -> bool:
-    if identity(a) == identity(b): return True
-    return SequenceMatcher(None, normalize(a.title), normalize(b.title)).ratio() >= 0.94 and SequenceMatcher(None, normalize(a.artist), normalize(b.artist)).ratio() >= 0.88
+    if identity(a) == identity(b):
+        return True
+    return (
+        SequenceMatcher(None, normalize(a.title), normalize(b.title)).ratio() >= 0.94
+        and SequenceMatcher(None, normalize(a.artist), normalize(b.artist)).ratio() >= 0.88
+    )
+
 
 def merge_tracks(groups: list[list[Track]]) -> list[dict]:
     merged: list[list[Track]] = []
     for group in groups:
         for track in group:
             match = next((bucket for bucket in merged if same_track(bucket[0], track)), None)
-            if match is None: merged.append([track])
-            else: match.append(track)
+            if match is None:
+                merged.append([track])
+            else:
+                match.append(track)
+
     results = []
     for versions in merged:
         best = max(versions, key=lambda t: (t.lossless, t.bitrate_kbps or 0, bool(t.artwork_url)))
-        options = [t for t in versions if t.downloadable and (t.lossless or (t.bitrate_kbps or 0) >= MIN_BITRATE_KBPS) and t.download_url]
-        results.append({"id": identity(best), "title": best.title, "artist": best.artist, "duration_seconds": best.duration_seconds, "artwork_url": best.artwork_url, "sources": [{"name": t.source, "url": t.source_url} for t in versions], "download_options": [{"source": t.source, "bitrate_kbps": t.bitrate_kbps, "lossless": t.lossless, "url": t.download_url} for t in options]})
+        options = [
+            t for t in versions
+            if t.downloadable
+            and (t.lossless or (t.bitrate_kbps or 0) >= MIN_BITRATE_KBPS)
+            and t.download_url
+        ]
+        results.append({
+            "id": identity(best),
+            "title": best.title,
+            "artist": best.artist,
+            "duration_seconds": best.duration_seconds,
+            "artwork_url": best.artwork_url,
+            "sources": [{"name": t.source, "url": t.source_url} for t in versions if t.source_url],
+            "download_options": [
+                {"source": t.source, "bitrate_kbps": t.bitrate_kbps, "lossless": t.lossless, "url": t.download_url}
+                for t in options
+            ],
+        })
     return results
 
-async def search_tracks(query: str) -> list[dict]:
+
+async def search_tracks_with_status(query: str) -> dict:
     query = query.strip()
-    if not query: return []
-    responses = await asyncio.gather(*(provider(query) for provider in PROVIDERS), return_exceptions=True)
-    return merge_tracks([result for result in responses if isinstance(result, list)])
+    if not query:
+        return {"results": [], "providers": []}
+
+    async def run_provider(name, provider, configured):
+        if not configured:
+            return name, [], {"name": name, "status": "needs_credentials"}
+        try:
+            tracks = await asyncio.wait_for(provider(query), timeout=PROVIDER_TIMEOUT_SECONDS)
+            return name, tracks, {"name": name, "status": "ok" if tracks else "no_results"}
+        except asyncio.TimeoutError:
+            return name, [], {"name": name, "status": "timeout"}
+        except Exception:
+            return name, [], {"name": name, "status": "unavailable"}
+
+    responses = await asyncio.gather(
+        *(run_provider(name, provider, configured) for name, provider, configured in PROVIDERS)
+    )
+    groups = [tracks for _, tracks, _ in responses if tracks]
+    return {"results": merge_tracks(groups), "providers": [status for _, _, status in responses]}
+
+
+async def search_tracks(query: str) -> list[dict]:
+    """Compatibility helper used by bot callers and existing integrations."""
+    payload = await search_tracks_with_status(query)
+    return payload["results"]

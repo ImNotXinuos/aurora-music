@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+from contextlib import closing
 import logging
 import sqlite3
 import os
@@ -49,7 +50,7 @@ def _audio_cache_connection():
 
 
 def _audio_cache_get_sync(cache_key: str):
-    with _audio_cache_connection() as db:
+    with closing(_audio_cache_connection()) as db, db:
         return db.execute(
             "SELECT file_id, media_type FROM telegram_audio_cache WHERE cache_key = ?",
             (cache_key,),

@@ -90,3 +90,27 @@ def test_deezer_catalog_parses_track_metadata():
     assert rows[0].duration_seconds == 427
     assert rows[0].downloadable is False
     assert rows[0].source == "Deezer catalog"
+
+
+
+def test_search_ranking_prioritizes_exact_artist_and_track_matches():
+    from app.search import merge_tracks
+
+    groups = [[
+        Track("Random Song", "Other Artist", source="Apple Music catalog"),
+        Track("Around the World", "Daft Punk", source="Deezer catalog"),
+        Track("One More Time", "Daft Punk", source="Audius"),
+    ]]
+    artist_results = merge_tracks(groups, query="Daft Punk")
+    assert [row["artist"] for row in artist_results[:2]] == ["Daft Punk", "Daft Punk"]
+
+    title_results = merge_tracks(groups, query="Around the World")
+    assert title_results[0]["title"] == "Around the World"
+
+
+def test_search_ranking_handles_partial_artist_typo_and_case():
+    from app.search import relevance_score
+
+    exact_artist = {"title": "Song", "artist": "The Weeknd"}
+    unrelated = {"title": "Weekend Drive", "artist": "Another Artist"}
+    assert relevance_score("the weeknd", exact_artist) > relevance_score("the weeknd", unrelated)

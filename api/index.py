@@ -11,6 +11,8 @@ from aiogram.enums import ParseMode
 from app.bot import dp
 from app.config import settings
 from app.providers.audius import resolve_verified_download
+from app.providers.internet_archive import resolve_download as resolve_archive_download
+from app.providers.wikimedia_commons import resolve_download as resolve_commons_download
 from app.search import PROVIDERS, search_tracks_with_status
 
 app = FastAPI(title="AURORA MUSIC Serverless", version="0.5.0")
@@ -60,6 +62,28 @@ async def download_audius(track_id: str):
             status_code=404,
             detail="Загрузка недоступна: источник не предоставил разрешённый прямой аудиофайл.",
         )
+    return RedirectResponse(destination, status_code=302)
+
+
+@app.get("/api/download/archive/{identifier}")
+async def download_archive(identifier: str):
+    try:
+        destination = await resolve_archive_download(identifier)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(status_code=404, detail="Internet Archive не предоставил разрешённый аудиофайл.")
+    return RedirectResponse(destination, status_code=302)
+
+
+@app.get("/api/download/commons/{pageid}")
+async def download_commons(pageid: int):
+    try:
+        destination = await resolve_commons_download(pageid)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(status_code=404, detail="Wikimedia Commons не предоставил разрешённый аудиофайл.")
     return RedirectResponse(destination, status_code=302)
 
 

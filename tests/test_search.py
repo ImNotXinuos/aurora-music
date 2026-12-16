@@ -114,3 +114,25 @@ def test_search_ranking_handles_partial_artist_typo_and_case():
     exact_artist = {"title": "Song", "artist": "The Weeknd"}
     unrelated = {"title": "Weekend Drive", "artist": "Another Artist"}
     assert relevance_score("the weeknd", exact_artist) > relevance_score("the weeknd", unrelated)
+
+
+def test_search_results_are_cached_for_repeat_queries(monkeypatch):
+    import app.search as search_module
+
+    calls = {"count": 0}
+
+    async def fake_provider(query):
+        calls["count"] += 1
+        return [Track("Night Drive", "Artist", source="Test")]
+
+    monkeypatch.setattr(search_module, "PROVIDERS", (("Test", fake_provider, True),))
+    search_module._SEARCH_CACHE.clear()
+
+    first = asyncio.run(search_module.search_tracks_with_status("Night Drive"))
+    second = asyncio.run(search_module.search_tracks_with_status("  night   drive "))
+
+    assert calls["count"] == 1
+    assert first == second
+    second["results"].clear()
+    third = asyncio.run(search_module.search_tracks_with_status("NIGHT DRIVE"))
+    assert len(third["results"]) == 1

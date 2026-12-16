@@ -1,6 +1,4 @@
-import html
 import re
-from difflib import SequenceMatcher
 from html import escape
 from urllib.parse import urlparse
 
@@ -57,12 +55,11 @@ def _best_option(track: dict) -> dict | None:
 def _sort_tracks(tracks: list[dict], query: str, mode: str) -> list[dict]:
     if mode not in {"artist", "title"}:
         return tracks
-    needle = query.casefold().strip()
     key = "artist" if mode == "artist" else "title"
+    # These controls are explicit alphabetical sorts, not fuzzy relevance scores.
     return sorted(
         tracks,
-        key=lambda track: SequenceMatcher(None, needle, str(track.get(key, "")).casefold()).ratio(),
-        reverse=True,
+        key=lambda track: str(track.get(key, "")).casefold().strip(),
     )
 
 

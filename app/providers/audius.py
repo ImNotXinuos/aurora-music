@@ -1,7 +1,7 @@
 import json
 import re
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -163,14 +163,34 @@ async def resolve_verified_download(track_id: str) -> str | None:
         if not (lossless or (bitrate is not None and bitrate >= 256)):
             return None
 
-        download_response = await client.get(f"{API}/tracks/{track_id}/download")
-        if download_response.status_code in (301, 302, 303, 307, 308):
-            destination = download_response.headers.get("location", "")
-        elif download_response.status_code == 200 and "application/json" in download_response.headers.get("content-type", ""):
-            body = download_response.json()
-            destination = body.get("data", "") if isinstance(body, dict) else ""
-        else:
-            return None
+        download_url = f"{API}/tracks/{track_id}/download"
+        # Audius may redirect to its CDN, return a JSON URL, or stream the
+        # authorized audio directly with HTTP 200. Support all documented forms.
+        async with client.stream("GET", download_url) as download_response:
+            if download_response.status_code in (301, 302, 303, 307, 308):
+                location = download_response.headers.get("location", "")
+                destination = urljoin(str(download_response.url), location)
+            elif download_response.status_code == 200:
+                content_type = download_response.headers.get("content-type", "").lower()
+                if content_type.startswith("audio/") or "octet-stream" in content_type:
+                    destination = download_url
+                elif "application/json" in content_type:
+                    body = await download_response.aread()
+                    try:
+                        payload = json.loads(body)
+                    except (ValueError, TypeError):
+                        return None
+                    data = payload.get("data") if isinstance(payload, dict) else None
+                    if isinstance(data, str):
+                        destination = data
+                    elif isinstance(data, dict):
+                        destination = data.get("url") or data.get("download_url") or data.get("location") or ""
+                    else:
+                        destination = ""
+                else:
+                    return None
+            else:
+                return None
 
     parsed = urlparse(destination or "")
     if parsed.scheme != "https" or not parsed.netloc:

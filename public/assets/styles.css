@@ -28,3 +28,12 @@ header{display:flex;align-items:center;justify-content:space-between}.brand{disp
 .track-info .track-sources{display:none}
 .results[aria-busy="true"] .empty-icon [data-lucide]{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+/* Self-contained Lucide SVGs: no external icon runtime required */
+svg.icon{display:block;width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.empty-icon svg.icon{width:34px;height:34px}
+.search-symbol svg.icon{width:23px;height:23px}
+.bottom-nav svg.icon{width:22px;height:22px}
+.icon-button svg.icon{width:19px;height:19px}
+.track-art-placeholder svg.icon{width:28px;height:28px}
+.results[aria-busy="true"] .spin-icon{animation:spin 1s linear infinite}

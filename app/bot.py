@@ -206,16 +206,21 @@ async def _send_track(callback: CallbackQuery, track: dict, track_id: str) -> No
     title = str(track.get("title") or "Unknown")[:64]
     artist = str(track.get("artist") or "Unknown")[:64]
     audio = BufferedInputFile(data, filename="aurora_music_audio")
-    sent = await callback.bot.send_audio(
+    controls = [InlineKeyboardButton(text="✖️", callback_data="audio:delete")]
+    if len(track_id) <= 48:
+        controls = [
+            InlineKeyboardButton(text="❤️", callback_data=f"fav:add:{track_id}"),
+            InlineKeyboardButton(text="💔", callback_data=f"fav:remove:{track_id}"),
+            *controls,
+        ]
+    await callback.bot.send_audio(
         chat_id=callback.message.chat.id,
         audio=audio,
         title=title,
         performer=artist,
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="❤️", callback_data=f"fav:add:{track_id}"),
-            InlineKeyboardButton(text="💔", callback_data=f"fav:remove:{track_id}"),
-            InlineKeyboardButton(text="✖️", callback_data="audio:delete"),
-        ]]),
+        caption=f"<b>{escape(title)}</b> — {escape(artist)}",
+        parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[controls]),
     )
 
 

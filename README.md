@@ -4,12 +4,16 @@ Telegram music finder + Web App. The bot uses Telegram Webhooks on serverless fu
 
 ## Catalogue and downloads
 
-- **Audius**: public read-only search. A download option is returned only when Audius metadata explicitly allows downloading, the track is not download-gated, and original-file inspection reports at least 256 kbps or a lossless format. The download endpoint rechecks these conditions before redirecting to Audius' official download endpoint.
-- **SoundCloud**: official catalogue search; requires an OAuth access token. Search results link to SoundCloud. A download URL alone does not expose original bitrate, so no download is offered unless original quality can be verified.
-- **YouTube**: official Data API search; requires Google API key and has quota limits. Results link to videos; no audio extraction or rights circumvention.
-- **Spotify**: catalogue metadata search via Client Credentials; requires app credentials. Results link to Spotify; the API does not provide downloadable audio.
+- **Audius**: public read-only search. Add `AUDIUS_API_KEY` for higher API limits. A download option is returned only when Audius metadata explicitly allows downloading, the track is not download-gated, and original-file inspection reports at least 256 kbps or a lossless format. The download endpoint rechecks these conditions before redirecting to Audius' official download endpoint.
+- **SoundCloud**: official public catalogue search using OAuth Client Credentials. Set `SOUNDCLOUD_CLIENT_ID` and `SOUNDCLOUD_CLIENT_SECRET`; the app obtains and caches an app access token in each warm serverless instance. An existing `SOUNDCLOUD_ACCESS_TOKEN` can also be supplied, but it may expire. SoundCloud currently requires an Artist Pro subscription to register API credentials. Search results link to SoundCloud; no download is offered because the API response does not establish original-file bitrate and download permission together.
+- **YouTube**: official Data API v3 search. Set `YOUTUBE_API_KEY`. Search results include duration fetched with `videos.list` and link to YouTube. No audio extraction or rights circumvention.
+- **Spotify**: official catalogue metadata search via Client Credentials. Set `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. The app caches the app access token in each warm serverless instance. Spotify app registration and API access are subject to Spotify's current account and development-mode requirements. Results link to Spotify; the API does not provide downloadable audio.
 
-Downloads below 256 kbps are not offered. Unknown quality is not treated as 256 kbps. No upsampling, fake bitrate labels, DRM bypass, paywall bypass, or extraction from streaming-only sources.
+Downloads below 256 kbps are not offered. Unknown quality is not treated as 256 kbps. No upsampling, fake bitrate labels, DRM bypass, paywall bypass, or extraction from streaming-only sources. At present, verified direct downloads are implemented for eligible Audius tracks only.
+
+## Environment variables
+
+Set provider credentials privately in Vercel Project Settings → Environment Variables, then redeploy. Never commit real tokens or API secrets. Use the exact names in `.env.example`.
 
 ## Web App hosting
 
@@ -24,4 +28,10 @@ The frontend is published from public/ and served as static files by Vercel's CD
 
 API: POST /api/search, GET /api/providers, GET /api/download/audius/{track_id}, POST /api/webhook, GET /api/health.
 
-Never commit real tokens or API secrets. See .env.example for names only.
+## Provider references
+
+- [Audius API](https://docs.audius.co/api/)
+- [SoundCloud API authentication and search](https://developers.soundcloud.com/docs)
+- [YouTube Data API search](https://developers.google.com/youtube/data/reference/rest/v3/search/list)
+- [YouTube video details](https://developers.google.com/youtube/data/reference/rest/v3/videos/list)
+- [Spotify Search API](https://developer.spotify.com/documentation/web-api/reference/search)

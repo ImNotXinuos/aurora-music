@@ -73,3 +73,20 @@ def test_bot_sort_modes_are_alphabetical():
     assert [row["title"] for row in _sort_tracks(tracks, "ignored", "title")] == [
         "Alpha", "Moon", "Zebra"
     ]
+
+
+def test_deezer_catalog_parses_track_metadata():
+    from app.providers.deezer import parse_rows
+
+    rows = parse_rows([{
+        "id": 123, "title": "Around the World", "duration": 427,
+        "link": "https://www.deezer.com/track/123",
+        "artist": {"name": "Daft Punk"},
+        "album": {"cover_xl": "https://example.com/cover.jpg"},
+    }, {"id": 0, "title": "Invalid"}])
+    assert len(rows) == 1
+    assert rows[0].title == "Around the World"
+    assert rows[0].artist == "Daft Punk"
+    assert rows[0].duration_seconds == 427
+    assert rows[0].downloadable is False
+    assert rows[0].source == "Deezer catalog"

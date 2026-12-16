@@ -120,11 +120,9 @@ async def search(query: str) -> list[Track]:
         )
         track_id = str(row.get("id") or "")
         bitrate, lossless = quality.get(track_id, (None, False))
-        can_download = (
-            bool(track_id)
-            and _download_allowed(row)
-            and (lossless or (bitrate is not None and bitrate >= 256))
-        )
+        # Accept any original bitrate, including below 256 kbps or unknown.
+        # The source must still explicitly permit downloads and must not gate them.
+        can_download = bool(track_id) and _download_allowed(row)
         tracks.append(Track(
             title=row.get("title") or "Unknown",
             artist=user.get("name") or user.get("handle") or "Unknown",
@@ -159,9 +157,8 @@ async def resolve_verified_download(track_id: str) -> str | None:
         )
         if inspect_response.status_code != 200:
             return None
-        bitrate, lossless = inspect_quality(inspect_response.json().get("data"))
-        if not (lossless or (bitrate is not None and bitrate >= 256)):
-            return None
+        # Quality is metadata only: do not reject an authorized original for
+        # being 128/192 kbps or for missing bitrate metadata.
 
         download_url = f"{API}/tracks/{track_id}/download"
         # Audius may redirect to its CDN, return a JSON URL, or stream the

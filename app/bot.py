@@ -434,7 +434,11 @@ async def pick_result(callback: CallbackQuery) -> None:
             await callback.answer("Не удалось восстановить поисковый запрос.", show_alert=True)
             return
         mode = {"r": "relevance", "a": "artist", "t": "title"}.get(mode_code, "relevance")
-        await callback.answer("Проверяю выбранный трек…")
+        try:
+            await callback.answer("Проверяю выбранный трек…")
+        except TelegramBadRequest as ack_error:
+            # An expired callback query must not cancel the actual download.
+            logging.warning("pick: callback acknowledgement expired; continuing: %s", ack_error)
         logging.info("pick: searching query=%r", query)
         tracks = await search_tracks(query)
         # Match the visible list exactly; catalogue-only entries are removed

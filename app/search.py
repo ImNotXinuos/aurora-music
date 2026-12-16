@@ -1,5 +1,7 @@
 import asyncio
 import re
+import time
+from copy import deepcopy
 from difflib import SequenceMatcher
 
 from app.config import settings
@@ -8,6 +10,9 @@ from app.providers import audius, deezer, itunes, soundcloud, youtube, spotify
 
 MIN_BITRATE_KBPS = 256
 PROVIDER_TIMEOUT_SECONDS = 12
+SEARCH_CACHE_TTL_SECONDS = 45
+SEARCH_CACHE_MAX_ENTRIES = 128
+_SEARCH_CACHE: dict[str, tuple[float, dict]] = {}
 PROVIDERS = (
     ("Apple Music catalog", itunes.search, True),
     ("Deezer catalog", deezer.search, True),
@@ -22,7 +27,7 @@ PROVIDERS = (
 
 
 def normalize(value: str) -> str:
-    return re.sub(r"[^a-z0-9а-я]+", " ", value.casefold()).strip()
+    return " ".join("".join(ch if ch.isalnum() else " " for ch in value.casefold()).split())
 
 
 def identity(track: Track) -> str:
@@ -116,6 +121,14 @@ async def search_tracks_with_status(query: str) -> dict:
     if not query:
         return {"results": [], "providers": []}
 
+    cache_key = normalize(query)
+    now = time.monotonic()
+    cached = _SEARCH_CACHE.get(cache_key)
+    if cached and now - cached[0] < SEARCH_CACHE_TTL_SECONDS:
+        return deepcopy(cached[1])
+    if cached:
+        _SEARCH_CACHE.pop(cache_key, None)
+
     async def run_provider(name, provider, configured):
         if not configured:
             return name, [], {"name": name, "status": "needs_credentials"}
@@ -131,7 +144,12 @@ async def search_tracks_with_status(query: str) -> dict:
         *(run_provider(name, provider, configured) for name, provider, configured in PROVIDERS)
     )
     groups = [tracks for _, tracks, _ in responses if tracks]
-    return {"results": merge_tracks(groups, query=query), "providers": [status for _, _, status in responses]}
+    payload = {"results": merge_tracks(groups, query=query), "providers": [status for _, _, status in responses]}
+    if len(_SEARCH_CACHE) >= SEARCH_CACHE_MAX_ENTRIES:
+        oldest_key = min(_SEARCH_CACHE, key=lambda key: _SEARCH_CACHE[key][0])
+        _SEARCH_CACHE.pop(oldest_key, None)
+    _SEARCH_CACHE[cache_key] = (time.monotonic(), deepcopy(payload))
+    return payload
 
 
 async def search_tracks(query: str) -> list[dict]:

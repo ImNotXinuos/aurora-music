@@ -2,6 +2,7 @@ import hmac
 import logging
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from aiogram import Bot
 from aiogram.types import Update
@@ -184,3 +185,6 @@ async def telegram_webhook(
 @app.get("/health")
 async def health_legacy():
     return await health()
+
+# Serve the Mini App frontend from the same Render service.
+app.mount("/", StaticFiles(directory="public", html=True), name="public")

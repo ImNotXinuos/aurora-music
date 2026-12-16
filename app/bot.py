@@ -40,7 +40,7 @@ async def _cached_search(chat_id: int, query: str) -> list[dict]:
         return cached[1]
 
     logging.info("search: cache miss chat_id=%s", chat_id)
-    tracks = await _cached_search(message.chat.id, query)
+    tracks = await search_tracks(query)
     SEARCH_CACHE[key] = (now, tracks)
     # Keep memory bounded on the free Render instance.
     for old_key, (created, _) in list(SEARCH_CACHE.items()):
@@ -163,7 +163,7 @@ def _render_results(query: str, tracks: list[dict], page: int, mode: str, lossle
 async def _search_and_render(message: Message, query: str, page: int = 0, mode: str = "relevance", lossless_only: bool = False):
     status = await message.answer("🔎 Ищу музыку…")
     try:
-        tracks = await _cached_search(callback.message.chat.id, query)
+        tracks = await _cached_search(message.chat.id, query)
         text, keyboard, _ = _render_results(query, tracks, page, mode, lossless_only)
         await status.edit_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
     except Exception:

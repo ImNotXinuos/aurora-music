@@ -116,19 +116,7 @@ def merge_tracks(groups: list[list[Track]], query: str = "") -> list[dict]:
     return results
 
 
-async def search_tracks_with_status(query: str) -> dict:
-    query = query.strip()
-    if not query:
-        return {"results": [], "providers": []}
-
-    cache_key = normalize(query)
-    now = time.monotonic()
-    cached = _SEARCH_CACHE.get(cache_key)
-    if cached and now - cached[0] < SEARCH_CACHE_TTL_SECONDS:
-        return deepcopy(cached[1])
-    if cached:
-        _SEARCH_CACHE.pop(cache_key, None)
-
+async def _perform_search(query: str, cache_key: str) -> dict:
     async def run_provider(name, provider, configured):
         if not configured:
             return name, [], {"name": name, "status": "needs_credentials"}
@@ -144,7 +132,10 @@ async def search_tracks_with_status(query: str) -> dict:
         *(run_provider(name, provider, configured) for name, provider, configured in PROVIDERS)
     )
     groups = [tracks for _, tracks, _ in responses if tracks]
-    payload = {"results": merge_tracks(groups, query=query), "providers": [status for _, _, status in responses]}
+    payload = {
+        "results": merge_tracks(groups, query=query),
+        "providers": [status for _, _, status in responses],
+    }
     if len(_SEARCH_CACHE) >= SEARCH_CACHE_MAX_ENTRIES:
         oldest_key = min(_SEARCH_CACHE, key=lambda key: _SEARCH_CACHE[key][0])
         _SEARCH_CACHE.pop(oldest_key, None)
@@ -152,7 +143,29 @@ async def search_tracks_with_status(query: str) -> dict:
     return payload
 
 
-async def search_tracks(query: str) -> list[dict]:
-    """Compatibility helper used by bot callers and existing integrations."""
-    payload = await search_tracks_with_status(query)
-    return payload["results"]
+async def search_tracks_with_status(query: str) -> dict:
+    query = query.strip()
+    if not query:
+        return {"results": [], "providers": []}
+
+    cache_key = normalize(query)
+    now = time.monotonic()
+    cached = _SEARCH_CACHE.get(cache_key)
+    if cached and now - cached[0] < SEARCH_CACHE_TTL_SECONDS:
+        return deepcopy(cached[1])
+    if cached:
+        _SEARCH_CACHE.pop(cache_key, None)
+
+    # Coalesce simultaneous identical searches so one burst doesn't fan out
+    # into duplicate requests to every catalogue.
+    task = _SEARCH_INFLIGHT.get(cache_key)
+    if task is None:
+        task = asyncio.create_task(_perform_search(query, cache_key))
+        _SEARCH_INFLIGHT[cache_key] = task
+
+    try:
+        return deepcopy(await asyncio.shield(task))
+    finally:
+        if task.done() and _SEARCH_INFLIGHT.get(cache_key) is task:
+            _SEARCH_INFLIGHT.pop(cache_key, None)
+

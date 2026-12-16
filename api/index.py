@@ -1,4 +1,5 @@
 import hmac
+import logging
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
@@ -106,8 +107,21 @@ async def telegram_webhook(
 
     bot = Bot(token=settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     try:
-        update = Update.model_validate(await request.json(), context={"bot": bot})
+        payload = await request.json()
+        callback = payload.get("callback_query") or {}
+        message = callback.get("message") or {}
+        logging.warning(
+            "WEBHOOK_DIAG update_id=%s callback_data=%r message_text=%r",
+            payload.get("update_id"),
+            callback.get("data"),
+            (message.get("text") or message.get("caption") or "")[:300],
+        )
+        update = Update.model_validate(payload, context={"bot": bot})
         await dp.feed_update(bot, update)
+        logging.warning("WEBHOOK_DIAG handled update_id=%s", payload.get("update_id"))
+    except Exception:
+        logging.exception("WEBHOOK_DIAG update processing failed")
+        raise
     finally:
         await bot.session.close()
     return {"ok": True}

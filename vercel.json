@@ -1,9 +1,29 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/index.py": {"maxDuration": 30}
+    "api/index.py": {
+      "maxDuration": 30
+    }
   },
   "rewrites": [
-    {"source": "/api/(.*)", "destination": "/api/index.py"},
-    {"source": "/health", "destination": "/api/index.py"}
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/health",
+      "destination": "/api/index.py"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, stale-while-revalidate=86400"
+        }
+      ]
+    }
   ]
 }

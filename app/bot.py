@@ -20,7 +20,6 @@ from app.search import search_tracks
 dp = Dispatcher()
 DOWNLOAD_PATH = re.compile(r"^/api/download/audius/([A-Za-z0-9_-]{1,100})$")
 QUERY_RE = re.compile(r"🔎 Запрос: <code>(.*?)</code>")
-FAV_HEADER = "AURORA_MUSIC_FAVORITES_V1"
 MAX_AUDIO_BYTES = 49 * 1024 * 1024
 
 
@@ -123,7 +122,6 @@ def _render_results(query: str, tracks: list[dict], page: int, mode: str, lossle
             text=f"{'☑' if lossless_only else '□'} Lossless",
             callback_data=f"lossless:{page}:{mode[0]}:{int(not lossless_only)}",
         ),
-        InlineKeyboardButton(text="❤️ Избранное", callback_data="favorites"),
     ])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows), tracks
 
@@ -136,37 +134,6 @@ async def _search_and_render(message: Message, query: str, page: int = 0, mode: 
         await status.edit_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
     except Exception:
         await status.edit_text("Поиск временно недоступен. Попробуй немного позже.")
-
-
-async def _favorites_message(bot, chat_id: int) -> Message | None:
-    chat = await bot.get_chat(chat_id)
-    pinned = chat.pinned_message
-    if pinned and (pinned.text or "").startswith(FAV_HEADER):
-        return pinned
-    return None
-
-
-async def _read_favorites(bot, chat_id: int) -> list[tuple[str, str, str]]:
-    message = await _favorites_message(bot, chat_id)
-    if not message or not message.text:
-        return []
-    rows = []
-    for line in message.text.splitlines()[1:]:
-        parts = line.split("|", 2)
-        if len(parts) == 3 and re.fullmatch(r"[A-Za-z0-9_-]{1,100}", parts[0]):
-            rows.append((parts[0], parts[1], parts[2]))
-    return rows
-
-
-async def _write_favorites(bot, chat_id: int, rows: list[tuple[str, str, str]]) -> None:
-    rows = rows[:50]
-    body = FAV_HEADER + "\n" + "\n".join(f"{track_id}|{title[:120]}|{artist[:100]}" for track_id, title, artist in rows)
-    existing = await _favorites_message(bot, chat_id)
-    if existing:
-        await existing.edit_text(body)
-        return
-    created = await bot.send_message(chat_id, body, disable_notification=True)
-    await bot.pin_chat_message(chat_id, created.message_id, disable_notification=True)
 
 
 async def _send_track(callback: CallbackQuery, track: dict, track_id: str) -> None:
@@ -206,21 +173,11 @@ async def _send_track(callback: CallbackQuery, track: dict, track_id: str) -> No
     title = str(track.get("title") or "Unknown")[:64]
     artist = str(track.get("artist") or "Unknown")[:64]
     audio = BufferedInputFile(data, filename="aurora_music_audio")
-    controls = [InlineKeyboardButton(text="✖️", callback_data="audio:delete")]
-    if len(track_id) <= 48:
-        controls = [
-            InlineKeyboardButton(text="❤️", callback_data=f"fav:add:{track_id}"),
-            InlineKeyboardButton(text="💔", callback_data=f"fav:remove:{track_id}"),
-            *controls,
-        ]
     await callback.bot.send_audio(
         chat_id=callback.message.chat.id,
         audio=audio,
         title=title,
         performer=artist,
-        caption=f"<b>{escape(title)}</b> — {escape(artist)}",
-        parse_mode=ParseMode.HTML,
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[controls]),
     )
 
 
@@ -230,7 +187,7 @@ async def start(message: Message) -> None:
         "🎧 <b>AURORA MUSIC</b>\n\n"
         "Просто отправь название песни или исполнителя. Покажу 10 совпадений, "
         "а выбранный аудиофайл отправлю прямо в этот чат.\n\n"
-        "Команды: /favorites — избранное · /help — помощь."
+        "Команда /help — помощь."
     )
     if settings.webapp_url:
         keyboard = InlineKeyboardMarkup(inline_keyboard=[[
@@ -246,101 +203,13 @@ async def help_command(message: Message) -> None:
     await message.answer(
         "Отправь название трека или исполнителя. Выбери номер в списке. "
         "Кнопка Lossless оставляет только lossless-версии. Скачивание доступно "
-        "только если источник разрешает его и качество оригинала подтверждено: 256 kbps+ или lossless.\n"
-        "/favorites — избранное.",
+        "только если источник разрешает его и качество оригинала подтверждено: 256 kbps+ или lossless.",
     )
-
-
-@dp.message(Command("favorites"))
-async def favorites_command(message: Message) -> None:
-    rows = await _read_favorites(message.bot, message.chat.id)
-    if not rows:
-        await message.answer("❤️ Избранное пока пусто. Добавляй треки кнопкой ❤️ под аудиофайлом.")
-        return
-    lines = ["❤️ <b>Избранное AURORA MUSIC</b>", ""]
-    buttons = []
-    for i, (track_id, title, artist) in enumerate(rows[:50], 1):
-        lines.append(f"<b>{i}. {escape(title)}</b> — {escape(artist)}")
-        buttons.append([InlineKeyboardButton(text=f"⬇️ {i}. {title[:35]}", callback_data=f"favget:{track_id}")])
-    await message.answer("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons), parse_mode=ParseMode.HTML)
 
 
 @dp.callback_query(F.data == "noop")
 async def noop(callback: CallbackQuery) -> None:
     await callback.answer()
-
-
-@dp.callback_query(F.data == "favorites")
-async def favorites_button(callback: CallbackQuery) -> None:
-    await callback.answer()
-    rows = await _read_favorites(callback.bot, callback.message.chat.id)
-    if not rows:
-        await callback.message.answer("❤️ Избранное пока пусто.")
-        return
-    lines = ["❤️ <b>Избранное AURORA MUSIC</b>", ""]
-    buttons = []
-    for i, (track_id, title, artist) in enumerate(rows[:50], 1):
-        lines.append(f"<b>{i}. {escape(title)}</b> — {escape(artist)}")
-        buttons.append([InlineKeyboardButton(text=f"⬇️ {i}. {title[:35]}", callback_data=f"favget:{track_id}")])
-    await callback.message.answer("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons), parse_mode=ParseMode.HTML)
-
-
-@dp.callback_query(F.data.startswith("fav:add:"))
-async def favorite_add(callback: CallbackQuery) -> None:
-    track_id = (callback.data or "").split(":", 2)[2]
-    rows = await _read_favorites(callback.bot, callback.message.chat.id)
-    if not any(row[0] == track_id for row in rows):
-        title, artist = "Трек", "AURORA MUSIC"
-        # Metadata is copied from the originating audio message when available.
-        caption = callback.message.caption or ""
-        if " — " in caption:
-            title, artist = caption.split(" — ", 1)
-        rows.insert(0, (track_id, title[:120], artist[:100]))
-        await _write_favorites(callback.bot, callback.message.chat.id, rows)
-    await callback.answer("Добавлено в избранное ❤️", show_alert=False)
-
-
-@dp.callback_query(F.data.startswith("fav:remove:"))
-async def favorite_remove(callback: CallbackQuery) -> None:
-    track_id = (callback.data or "").split(":", 2)[2]
-    rows = [row for row in await _read_favorites(callback.bot, callback.message.chat.id) if row[0] != track_id]
-    if rows:
-        await _write_favorites(callback.bot, callback.message.chat.id, rows)
-    else:
-        existing = await _favorites_message(callback.bot, callback.message.chat.id)
-        if existing:
-            await existing.edit_text(FAV_HEADER)
-    await callback.answer("Удалено из избранного 💔")
-
-
-@dp.callback_query(F.data == "audio:delete")
-async def delete_audio(callback: CallbackQuery) -> None:
-    await callback.answer("Удаляю аудиосообщение")
-    await callback.message.delete()
-
-
-@dp.callback_query(F.data.startswith("favget:"))
-async def favorite_download(callback: CallbackQuery) -> None:
-    track_id = (callback.data or "").split(":", 1)[1]
-    await callback.answer("Проверяю оригинал…")
-    try:
-        destination = await resolve_verified_download(track_id)
-        if not destination:
-            await callback.message.answer("Этот трек больше недоступен для скачивания.")
-            return
-        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-            response = await client.get(destination)
-            response.raise_for_status()
-            if len(response.content) > MAX_AUDIO_BYTES:
-                await callback.message.answer("Файл слишком большой для Telegram.")
-                return
-        await callback.bot.send_audio(
-            chat_id=callback.message.chat.id,
-            audio=BufferedInputFile(response.content, filename="aurora_music_audio"),
-            title="AURORA MUSIC",
-        )
-    except Exception:
-        await callback.message.answer("Не удалось получить аудиофайл. Попробуй позже.")
 
 
 @dp.callback_query(F.data.startswith("page:"))

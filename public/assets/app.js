@@ -124,18 +124,14 @@ function renderTracks(items,mode='search',providerStatuses=[]){
     card.append(body);results.append(card);
   }
 }
-function setPage(page){
-  navLinks.forEach(link=>link.classList.toggle('active',link.dataset.page===page));
+let pageTransitionId=0;
+function renderPage(page){
   const isHome=page==='home'||page==='search';
   hero.hidden=!isHome;genreSection.hidden=!isHome;
   if(page==='home'){results.replaceChildren(emptyState('Что будем искать?','Введи название трека или имя исполнителя.'));return;}
   if(page==='search'){input.focus({preventScroll:true});return;}
-  if(page==='favorites'){
-    results.replaceChildren();renderTracks(readStore(STORE.favorites),'favorites');return;
-  }
-  if(page==='downloads'){
-    results.replaceChildren();renderTracks(readStore(STORE.downloads),'downloads');return;
-  }
+  if(page==='favorites'){renderTracks(readStore(STORE.favorites),'favorites');return;}
+  if(page==='downloads'){renderTracks(readStore(STORE.downloads),'downloads');return;}
   if(page==='profile'){
     results.replaceChildren();
     const box=emptyState('Локальный профиль','Избранное и история загрузок хранятся на этом устройстве. Авторизация пока не подключена.','music-2');
@@ -146,6 +142,33 @@ function setPage(page){
     });
     box.append(clear);results.append(box);
   }
+}
+async function setPage(page){
+  const transitionId=++pageTransitionId;
+  navLinks.forEach(link=>link.classList.toggle('active',link.dataset.page===page));
+  const panels=[hero,genreSection,results].filter(node=>node&&!node.hidden);
+  const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!reduceMotion&&panels.length){
+    await Promise.all(panels.map(node=>{
+      const animation=node.animate(
+        [{opacity:1,transform:'translate3d(0,0,0)'},{opacity:0,transform:'translate3d(0,9px,0)'}],
+        {duration:105,easing:'ease-in',fill:'forwards'}
+      );
+      return animation.finished.catch(()=>{});
+    }));
+  }
+  if(transitionId!==pageTransitionId)return;
+  renderPage(page);
+  if(!reduceMotion){
+    const visible=[hero,genreSection,results].filter(node=>node&&!node.hidden);
+    visible.forEach((node,index)=>{
+      node.animate(
+        [{opacity:0,transform:'translate3d(0,13px,0) scale(.992)'},{opacity:1,transform:'translate3d(0,0,0) scale(1)'}],
+        {duration:260,delay:index*35,easing:'cubic-bezier(.2,.75,.25,1)'}
+      );
+    });
+  }
+  if(page==='search')input.focus({preventScroll:true});
 }
 form.addEventListener('submit',async event=>{
   event.preventDefault();
@@ -170,6 +193,6 @@ navLinks.forEach(link=>{
   link.dataset.page=page==='search-form'?'search':page;
   link.addEventListener('click',event=>{
     event.preventDefault();setPage(link.dataset.page);
-    if(link.dataset.page==='search')setTimeout(()=>input.focus({preventScroll:true}),40);
+    if(link.dataset.page==='search')setTimeout(()=>input.focus({preventScroll:true}),180);
   });
 });

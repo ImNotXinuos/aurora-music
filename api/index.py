@@ -13,6 +13,7 @@ from app.config import settings
 from app.providers.audius import resolve_verified_download
 from app.providers.internet_archive import resolve_download as resolve_archive_download
 from app.providers.wikimedia_commons import resolve_download as resolve_commons_download
+from app.providers.openverse import resolve_download as resolve_openverse_download
 from app.search import PROVIDERS, search_tracks_with_status
 
 app = FastAPI(title="AURORA MUSIC Serverless", version="0.5.0")
@@ -84,6 +85,17 @@ async def download_commons(pageid: int):
         destination = None
     if not destination:
         raise HTTPException(status_code=404, detail="Wikimedia Commons не предоставил разрешённый аудиофайл.")
+    return RedirectResponse(destination, status_code=302)
+
+
+@app.get("/api/download/openverse/{identifier}")
+async def download_openverse(identifier: str):
+    try:
+        destination = await resolve_openverse_download(identifier)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(status_code=404, detail="Openverse не предоставил разрешённый аудиофайл.")
     return RedirectResponse(destination, status_code=302)
 
 

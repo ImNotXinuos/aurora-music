@@ -66,3 +66,24 @@ img.icon{display:block;width:21px;height:21px;flex:none;object-fit:contain}
 .provider-no_results{color:#b9b1d1}
 .provider-needs_credentials{color:#d7b978;border-color:rgba(215,185,120,.2);background:rgba(215,185,120,.06)}
 .provider-timeout,.provider-unavailable{color:#e49b9b;border-color:rgba(228,155,155,.2);background:rgba(228,155,155,.06)}
+
+
+/* Section transitions: lightweight transforms, no layout-heavy blur or filters */
+.hero,.section,.results{transform-origin:50% 20%;will-change:opacity,transform}
+.bottom-nav a{position:relative;transition:color .22s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+.bottom-nav a.active{transform:translateY(-2px)}
+.bottom-nav a.active::before{content:"";position:absolute;top:-8px;width:22px;height:2px;border-radius:4px;background:linear-gradient(90deg,#a88bff,#6bdce9);box-shadow:0 0 12px #9a82ff88;animation:nav-indicator-in .22s ease both}
+@keyframes nav-indicator-in{from{opacity:0;transform:scaleX(.25)}to{opacity:1;transform:scaleX(1)}}
+.track-card{animation:card-in .32s cubic-bezier(.2,.75,.25,1) both}
+.track-card:nth-child(2){animation-delay:25ms}
+.track-card:nth-child(3){animation-delay:50ms}
+.track-card:nth-child(4){animation-delay:75ms}
+.track-card:nth-child(5){animation-delay:100ms}
+.track-card:nth-child(6){animation-delay:125ms}
+.chips button{transition:transform .2s ease,background .2s ease,border-color .2s ease}
+.chips button:active{transform:scale(.96);background:#a18bff22;border-color:#a18bff66}
+@media(prefers-reduced-motion:reduce){
+  .hero,.section,.results,.bottom-nav a,.chips button{will-change:auto}
+  .bottom-nav a.active{transform:none}
+  .bottom-nav a.active::before{animation:none}
+}

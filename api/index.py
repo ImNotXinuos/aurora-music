@@ -15,6 +15,10 @@ from app.search import PROVIDERS, search_tracks_with_status
 
 app = FastAPI(title="AURORA MUSIC Serverless", version="0.5.0")
 
+# Telegram keeps the allowed_updates list from the original webhook registration.
+# Re-apply it once per warm serverless instance so callback_query is never omitted.
+_WEBHOOK_FILTERS_READY = False
+
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=160)
@@ -105,14 +109,30 @@ async def telegram_webhook(
     ):
         raise HTTPException(status_code=403, detail="Invalid webhook secret")
 
+    global _WEBHOOK_FILTERS_READY
     bot = Bot(token=settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     try:
+        if not _WEBHOOK_FILTERS_READY:
+            origin = settings.webapp_url.rstrip("/") if settings.webapp_url else ""
+            if not origin.startswith("https://"):
+                raise HTTPException(status_code=503, detail="WEBAPP_URL must use HTTPS")
+            allowed_updates = sorted(set(dp.resolve_used_update_types()) | {"callback_query"})
+            await bot.set_webhook(
+                url=f"{origin}/api/webhook",
+                secret_token=settings.webhook_secret,
+                allowed_updates=allowed_updates,
+                drop_pending_updates=False,
+            )
+            _WEBHOOK_FILTERS_READY = True
+            logging.warning("WEBHOOK_DIAG refreshed allowed_updates=%s", allowed_updates)
         payload = await request.json()
         callback = payload.get("callback_query") or {}
         message = callback.get("message") or {}
         logging.warning(
-            "WEBHOOK_DIAG update_id=%s callback_data=%r message_text=%r",
+            "WEBHOOK_DIAG update_id=%s update_keys=%s callback_keys=%s callback_data=%r message_text=%r",
             payload.get("update_id"),
+            sorted(payload.keys()),
+            sorted(callback.keys()),
             callback.get("data"),
             (message.get("text") or message.get("caption") or "")[:300],
         )

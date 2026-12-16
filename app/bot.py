@@ -19,13 +19,13 @@ from app.search import search_tracks
 
 dp = Dispatcher()
 DOWNLOAD_PATH = re.compile(r"^/api/download/audius/([A-Za-z0-9_-]{1,100})$")
-QUERY_RE = re.compile(r"🔎 Запрос: <code>(.*?)</code>")
+QUERY_RE = re.compile(r"(?m)^🔎 Запрос: (.*)$")
 MAX_AUDIO_BYTES = 49 * 1024 * 1024
 
 
 def _query_from_message(message: Message) -> str:
     match = QUERY_RE.search(message.text or message.caption or "")
-    return html.unescape(match.group(1)) if match else ""
+    return match.group(1).strip() if match else ""
 
 
 def _duration(seconds) -> str:
@@ -289,4 +289,4 @@ async def text_message(message: Message) -> None:
     query = (message.text or "").strip()
     if not query or query.startswith("/"):
         return
-    await _search_and_render(message, query[:160])
+    await _search_and_render(message, " ".join(query.split())[:160])

@@ -42,3 +42,19 @@ def test_audius_quality_requires_explicit_metadata():
     assert inspect_quality({"data": {"format": "audio/flac"}}) == (None, True)
     assert inspect_quality({"data": {"bitrate_kbps": 128}}) == (128, False)
     assert inspect_quality({"data": {"size": 50000000, "format": "audio/mpeg"}}) == (None, False)
+
+
+def test_bot_sort_modes_are_alphabetical():
+    from app.bot import _sort_tracks
+
+    tracks = [
+        {"title": "Zebra", "artist": "Mira"},
+        {"title": "Alpha", "artist": "Zed"},
+        {"title": "Moon", "artist": "Ari"},
+    ]
+    assert [row["artist"] for row in _sort_tracks(tracks, "ignored", "artist")] == [
+        "Ari", "Mira", "Zed"
+    ]
+    assert [row["title"] for row in _sort_tracks(tracks, "ignored", "title")] == [
+        "Alpha", "Moon", "Zebra"
+    ]

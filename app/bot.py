@@ -1,17 +1,20 @@
+import re
 from html import escape
 from urllib.parse import urlparse
 
-from aiogram import Dispatcher
+from aiogram import Dispatcher, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import (
-    Message, WebAppInfo, InlineKeyboardMarkup, InlineKeyboardButton,
+    Message, CallbackQuery, WebAppInfo, InlineKeyboardMarkup, InlineKeyboardButton,
 )
 from aiogram.enums import ParseMode
 
 from app.config import settings
 from app.search import search_tracks
+from app.providers.audius import resolve_verified_download
 
 dp = Dispatcher()
+DOWNLOAD_PATH = re.compile(r"^/api/download/audius/([A-Za-z0-9_-]{1,100})$")
 
 
 def safe_https(url: str | None) -> str | None:
@@ -28,13 +31,13 @@ def safe_https(url: str | None) -> str | None:
 async def start(message: Message) -> None:
     text = (
         "🎧 <b>AURORA MUSIC</b>\n\n"
-        "Отправь название песни или исполнителя — я поищу совпадения "
-        "в подключённых музыкальных каталогах."
+        "Отправь название песни или исполнителя — найду совпадения. "
+        "Если скачивание доступно, пришлю аудиофайл прямо сюда."
     )
     if settings.webapp_url:
         keyboard = InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(
-                text="Открыть AURORA MUSIC",
+                text="Открыть сайт AURORA MUSIC",
                 web_app=WebAppInfo(url=settings.webapp_url),
             )
         ]])
@@ -46,9 +49,39 @@ async def start(message: Message) -> None:
 @dp.message(Command("help"))
 async def help_command(message: Message) -> None:
     await message.answer(
-        "Отправь название трека или исполнителя для поиска. /start — открыть Web App.",
+        "Отправь название трека или исполнителя. Если автор разрешил скачивание "
+        "и оригинал доступен в качестве 256 kbps или lossless, появится кнопка "
+        "«Скачать» — файл придёт прямо в этот чат.",
         parse_mode=ParseMode.HTML,
     )
+
+
+@dp.callback_query(F.data.startswith("dl:"))
+async def download_track(callback: CallbackQuery) -> None:
+    track_id = (callback.data or "")[3:]
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", track_id):
+        await callback.answer("Некорректная ссылка на трек.", show_alert=True)
+        return
+
+    await callback.answer("Проверяю оригинал и готовлю аудиофайл…")
+    try:
+        destination = await resolve_verified_download(track_id)
+        if not destination:
+            await callback.message.answer(
+                "Не удалось скачать этот трек: автор не разрешил загрузку "
+                "или качество оригинала не подтверждено (нужно 256 kbps+ или lossless)."
+            )
+            return
+
+        await callback.bot.send_audio(
+            chat_id=callback.message.chat.id,
+            audio=destination,
+            title="AURORA MUSIC",
+        )
+    except Exception:
+        await callback.message.answer(
+            "Telegram не смог получить аудиофайл от источника. Попробуй другой трек."
+        )
 
 
 @dp.message()
@@ -57,7 +90,7 @@ async def text_message(message: Message) -> None:
     if not query or query.startswith("/"):
         return
 
-    status = await message.answer("🔎 Ищу в музыкальных каталогах…")
+    status = await message.answer("🔎 Ищу музыку…")
     try:
         tracks = await search_tracks(query)
         if not tracks:
@@ -67,46 +100,38 @@ async def text_message(message: Message) -> None:
             )
             return
 
-        lines = ["🎧 <b>Результаты поиска</b>"]
+        lines = ["🎧 <b>Результаты поиска</b>", ""]
         buttons = []
         for i, track in enumerate(tracks[:8], 1):
             title = escape(track["title"])
             artist = escape(track["artist"])
             duration = track.get("duration_seconds")
             length = f" · {duration // 60}:{duration % 60:02d}" if duration else ""
-            lines.append(f"\n<b>{i}. {title}</b> — {artist}{length}")
+            options = track.get("download_options", [])
+            lines.append(f"<b>{i}. {title}</b> — {artist}{length}")
 
-            source_buttons = []
-            for source in track.get("sources", []):
-                url = safe_https(source.get("url"))
-                if url:
-                    source_buttons.append(
-                        InlineKeyboardButton(text=source["name"][:30], url=url)
-                    )
-            if source_buttons:
-                buttons.append(source_buttons[:2])
-
-            download_buttons = []
-            for option in track.get("download_options", []):
-                quality = "Lossless" if option.get("lossless") else f'{option.get("bitrate_kbps")} kbps'
-                download_url = option.get("url") or ""
-                if download_url.startswith("/api/download/") and settings.webapp_url:
-                    download_url = settings.webapp_url.rstrip("/") + download_url
-                download_url = safe_https(download_url)
-                if download_url:
-                    download_buttons.append(
-                        InlineKeyboardButton(text=f"Скачать · {quality}"[:60], url=download_url)
-                    )
-            if download_buttons:
-                buttons.append(download_buttons[:2])
-                lines.append("Доступно скачивание: " + ", ".join(
-                    "Lossless" if item.get("lossless") else f'{item.get("bitrate_kbps")} kbps'
-                    for item in track["download_options"]
-                ))
+            if options:
+                option = max(
+                    options,
+                    key=lambda item: (bool(item.get("lossless")), item.get("bitrate_kbps") or 0),
+                )
+                match = DOWNLOAD_PATH.fullmatch(option.get("url") or "")
+                if match:
+                    quality = "Lossless" if option.get("lossless") else f'{option.get("bitrate_kbps")} kbps'
+                    buttons.append([InlineKeyboardButton(
+                        text=f"⬇️ Скачать №{i} · {quality}",
+                        callback_data=f"dl:{match.group(1)}",
+                    )])
+                    lines.append(f"   <i>Скачивание доступно · {quality}</i>")
+                else:
+                    lines.append("   <i>Скачивание недоступно</i>")
+            else:
+                lines.append("   <i>Пока только информация о треке — прямое скачивание не разрешено или качество не подтверждено</i>")
+            lines.append("")
 
         markup = InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None
         await status.edit_text(
-            "\n".join(lines),
+            "\n".join(lines).strip(),
             reply_markup=markup,
             disable_web_page_preview=True,
             parse_mode=ParseMode.HTML,

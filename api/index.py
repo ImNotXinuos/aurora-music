@@ -61,6 +61,37 @@ async def download_audius(track_id: str):
     return RedirectResponse(destination, status_code=302)
 
 
+@app.post("/api/setup-webhook")
+async def setup_webhook(
+    x_aurora_setup_secret: str | None = Header(default=None),
+):
+    """Register Telegram's webhook on demand; no polling process is needed."""
+    if not settings.bot_token or not settings.webhook_secret or not settings.webapp_url:
+        raise HTTPException(status_code=503, detail="BOT_TOKEN, WEBHOOK_SECRET and WEBAPP_URL must be configured")
+    if not x_aurora_setup_secret or not hmac.compare_digest(
+        x_aurora_setup_secret, settings.webhook_secret
+    ):
+        raise HTTPException(status_code=403, detail="Invalid setup secret")
+
+    origin = settings.webapp_url.rstrip("/")
+    if not origin.startswith("https://"):
+        raise HTTPException(status_code=503, detail="WEBAPP_URL must use HTTPS")
+
+    bot = Bot(token=settings.bot_token)
+    try:
+        await bot.set_webhook(
+            url=f"{origin}/api/webhook",
+            secret_token=settings.webhook_secret,
+            allowed_updates=dp.resolve_used_update_types(),
+            drop_pending_updates=False,
+        )
+        return {"ok": True, "webhook_url": f"{origin}/api/webhook"}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Telegram webhook registration failed") from exc
+    finally:
+        await bot.session.close()
+
+
 @app.post("/api/webhook")
 async def telegram_webhook(
     request: Request,

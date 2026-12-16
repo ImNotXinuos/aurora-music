@@ -37,3 +37,14 @@ svg.icon{display:block;width:21px;height:21px;flex:none;fill:none;stroke:current
 .icon-button svg.icon{width:19px;height:19px}
 .track-art-placeholder svg.icon{width:28px;height:28px}
 .results[aria-busy="true"] .spin-icon{animation:spin 1s linear infinite}
+
+/* Functional library and navigation controls */
+[hidden]{display:none!important}
+.track-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.track-title-row h3{flex:1;min-width:0}
+.favorite-button{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;margin-top:-7px;margin-right:-5px;border:1px solid var(--line);border-radius:11px;background:#ffffff08;color:#a8adc4;cursor:pointer;transition:color .18s ease,background .18s ease,transform .18s ease}
+.favorite-button:active{transform:scale(.9)}
+.favorite-button.is-saved{color:#ff83b5;background:#ff6da51a;border-color:#ff83b555}
+.favorite-button svg.icon{width:18px;height:18px}
+.clear-local-data{margin-top:16px;padding:11px 15px;border:1px solid #ff7b8b55;border-radius:12px;background:#ff7b8b12;color:#ff9eaa;font:inherit;font-size:12px;cursor:pointer}
+.bottom-nav a{cursor:pointer}

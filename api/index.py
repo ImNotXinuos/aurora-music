@@ -20,6 +20,31 @@ from app.search import PROVIDERS, search_tracks_with_status
 app = FastAPI(title="AURORA MUSIC Serverless", version="0.5.0")
 
 
+@app.on_event("startup")
+async def register_telegram_webhook():
+    """Register Telegram webhook automatically when the Render service starts."""
+    if not settings.bot_token or not settings.webhook_secret or not settings.webapp_url:
+        logging.warning("Telegram webhook setup skipped: required environment variables are missing")
+        return
+    origin = settings.webapp_url.rstrip("/")
+    if not origin.startswith("https://"):
+        logging.error("Telegram webhook setup skipped: WEBAPP_URL must use HTTPS")
+        return
+    bot = Bot(token=settings.bot_token)
+    try:
+        await bot.set_webhook(
+            url=f"{origin}/api/webhook",
+            secret_token=settings.webhook_secret,
+            allowed_updates=sorted(set(dp.resolve_used_update_types()) | {"callback_query"}),
+            drop_pending_updates=False,
+        )
+        logging.info("Telegram webhook registered: %s/api/webhook", origin)
+    except Exception:
+        logging.exception("Telegram webhook registration failed during startup")
+    finally:
+        await bot.session.close()
+
+
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=160)

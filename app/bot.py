@@ -187,7 +187,7 @@ async def _send_track(callback: CallbackQuery, track: dict, track_id: str) -> No
         if not destination:
             await progress.edit_text(
                 "Источник не предоставил доступную прямую загрузку этого трека "
-                "в подтверждённом качестве 256 kbps+ или lossless."
+                "в любом доступном качестве."
             )
             return
 
@@ -290,7 +290,7 @@ async def help_command(message: Message) -> None:
     await message.answer(
         "Отправь название трека или исполнителя. Выбери номер в списке. "
         "Кнопка Lossless оставляет только lossless-версии. Скачивание доступно "
-        "только если источник разрешает его и качество оригинала подтверждено: 256 kbps+ или lossless.",
+        "если источник явно разрешает скачивание. Поддерживается любое качество оригинального файла.",
     )
 
 
@@ -368,7 +368,7 @@ async def pick_result(callback: CallbackQuery) -> None:
         if not option:
             logging.warning("pick: selected result has no permitted download option")
             await callback.message.answer(
-                "Для этого результата нет разрешённой загрузки в подтверждённом качестве 256 kbps+ или lossless."
+                "Для этого результата нет разрешённой загрузки в любом доступном качестве."
             )
             return
         logging.info("pick: authorized download option found")

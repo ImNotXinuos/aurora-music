@@ -38,7 +38,44 @@ def same_track(a: Track, b: Track) -> bool:
     )
 
 
-def merge_tracks(groups: list[list[Track]]) -> list[dict]:
+def _token_coverage(tokens: list[str], field: str) -> float:
+    field_tokens = set(normalize(field).split())
+    if not tokens:
+        return 0.0
+    return sum(token in field_tokens for token in tokens) / len(tokens)
+
+
+def relevance_score(query: str, track: dict) -> float:
+    """Rank exact song/artist matches ahead of loose catalogue matches."""
+    q = normalize(query)
+    tokens = q.split()
+    title = normalize(track.get("title", ""))
+    artist = normalize(track.get("artist", ""))
+    if not tokens:
+        return 0.0
+
+    title_coverage = _token_coverage(tokens, title)
+    artist_coverage = _token_coverage(tokens, artist)
+    combined_coverage = _token_coverage(tokens, f"{title} {artist}")
+    score = combined_coverage * 5.0
+    score += title_coverage * 2.0
+    score += artist_coverage * 2.5
+
+    if q == title:
+        score += 8.0
+    elif q and q in title:
+        score += 4.0
+    if q == artist:
+        score += 7.0
+    elif q and q in artist:
+        score += 3.5
+
+    if title_coverage > 0 and artist_coverage > 0:
+        score += 2.0
+    return score
+
+
+def merge_tracks(groups: list[list[Track]], query: str = "") -> list[dict]:
     merged: list[list[Track]] = []
     for group in groups:
         for track in group:
@@ -69,6 +106,8 @@ def merge_tracks(groups: list[list[Track]]) -> list[dict]:
                 for t in options
             ],
         })
+    if query:
+        results.sort(key=lambda row: relevance_score(query, row), reverse=True)
     return results
 
 
@@ -92,7 +131,7 @@ async def search_tracks_with_status(query: str) -> dict:
         *(run_provider(name, provider, configured) for name, provider, configured in PROVIDERS)
     )
     groups = [tracks for _, tracks, _ in responses if tracks]
-    return {"results": merge_tracks(groups), "providers": [status for _, _, status in responses]}
+    return {"results": merge_tracks(groups, query=query), "providers": [status for _, _, status in responses]}
 
 
 async def search_tracks(query: str) -> list[dict]:

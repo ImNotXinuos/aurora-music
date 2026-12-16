@@ -161,3 +161,34 @@ def test_simultaneous_identical_searches_share_provider_requests(monkeypatch):
     first, second = asyncio.run(run())
     assert calls["count"] == 1
     assert first == second
+
+
+def test_bot_accepts_archive_and_commons_download_routes():
+    from app.bot import _best_option
+
+    for source, url in [
+        ("Internet Archive", "/api/download/archive/demo_record"),
+        ("Wikimedia Commons", "/api/download/commons/12345"),
+        ("Audius", "/api/download/audius/track_123"),
+    ]:
+        option = _best_option({"download_options": [{
+            "source": source, "url": url, "bitrate_kbps": 128,
+        }]})
+        assert option is not None
+        assert option["track_id"] == url.rsplit("/", 1)[-1]
+
+
+def test_catalogue_only_tracks_are_not_selectable():
+    from app.bot import _render_results
+
+    rows = [
+        {"title": "Catalogue result", "artist": "Artist", "download_options": []},
+        {"title": "Playable result", "artist": "Artist", "download_options": [{
+            "source": "Internet Archive", "url": "/api/download/archive/demo_record",
+            "bitrate_kbps": None, "lossless": False,
+        }]},
+    ]
+    text, keyboard, visible = _render_results("Artist", rows, 0, "relevance", False)
+    assert len(visible) == 1
+    assert visible[0]["title"] == "Playable result"
+    assert "Catalogue result" not in text

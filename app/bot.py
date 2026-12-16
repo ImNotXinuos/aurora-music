@@ -20,7 +20,7 @@ from app.providers.audius import resolve_verified_download
 from app.search import search_tracks
 
 dp = Dispatcher()
-DOWNLOAD_PATH = re.compile(r"^/api/download/audius/([A-Za-z0-9_-]{1,100})$")
+DOWNLOAD_PATH = re.compile(r"^/api/download/(audius|archive|commons)/([A-Za-z0-9_.-]{1,180})$")
 QUERY_RE = re.compile(r"(?m)^🔎 Запрос: (.*)$")
 MAX_AUDIO_BYTES = 49 * 1024 * 1024
 
@@ -46,14 +46,14 @@ def _best_option(track: dict) -> dict | None:
     for option in options:
         match = DOWNLOAD_PATH.fullmatch(option.get("url") or "")
         if match:
-            valid.append((option, match.group(1)))
+            valid.append((option, match.group(1), match.group(2)))
     if not valid:
         return None
-    option, track_id = max(
+    option, provider, track_id = max(
         valid,
-        key=lambda pair: (bool(pair[0].get("lossless")), pair[0].get("bitrate_kbps") or 0),
+        key=lambda row: (bool(row[0].get("lossless")), row[0].get("bitrate_kbps") or 0),
     )
-    return {**option, "track_id": track_id}
+    return {**option, "provider": provider, "track_id": track_id}
 
 
 def _sort_tracks(tracks: list[dict], query: str, mode: str) -> list[dict]:
@@ -176,14 +176,23 @@ def _audio_extension(content_type: str, url: str, first_bytes: bytes) -> str:
     return ".bin"
 
 
-async def _send_track(callback: CallbackQuery, track: dict, track_id: str) -> None:
+async def _send_track(callback: CallbackQuery, track: dict, provider: str, track_id: str) -> None:
     logging.info("download: start track_id=%s", track_id)
     progress = await callback.message.answer("⬇️ Проверяю источник и загружаю аудиофайл…")
     temp_path = None
     try:
         logging.info("download: resolving provider URL")
-        destination = await resolve_verified_download(track_id)
-        logging.info("download: resolver finished available=%s", bool(destination))
+        if provider == "audius":
+            destination = await resolve_verified_download(track_id)
+        elif provider == "archive":
+            from app.providers.internet_archive import resolve_download
+            destination = await resolve_download(track_id)
+        elif provider == "commons":
+            from app.providers.wikimedia_commons import resolve_download
+            destination = await resolve_download(int(track_id))
+        else:
+            destination = None
+        logging.info("download: resolver finished provider=%s available=%s", provider, bool(destination))
         if not destination:
             await progress.edit_text(
                 "Источник не предоставил доступную прямую загрузку этого трека "
@@ -354,7 +363,10 @@ async def pick_result(callback: CallbackQuery) -> None:
         await callback.answer("Проверяю выбранный трек…")
         logging.info("pick: searching query=%r", query)
         tracks = await search_tracks(query)
-        logging.info("pick: search returned tracks=%s", len(tracks))
+        # Match the visible list exactly; catalogue-only entries are removed
+        # before page/offset calculations so a click cannot select another row.
+        tracks = [track for track in tracks if _best_option(track)]
+        logging.info("pick: downloadable tracks returned=%s", len(tracks))
         if lossless == "1":
             tracks = [track for track in tracks if any(option.get("lossless") for option in _options(track))]
         tracks = _sort_tracks(tracks, query, mode)
@@ -372,7 +384,7 @@ async def pick_result(callback: CallbackQuery) -> None:
             )
             return
         logging.info("pick: authorized download option found")
-        await _send_track(callback, track, option["track_id"])
+        await _send_track(callback, track, option["provider"], option["track_id"])
     except Exception as exc:
         logging.exception("AURORA MUSIC pick handler failed")
         try:

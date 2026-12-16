@@ -68,6 +68,9 @@ def _sort_tracks(tracks: list[dict], query: str, mode: str) -> list[dict]:
 
 
 def _render_results(query: str, tracks: list[dict], page: int, mode: str, lossless_only: bool):
+    # This bot is a downloader, not a metadata catalogue: never offer a
+    # selectable result unless an authorized, quality-verified file exists.
+    tracks = [track for track in tracks if _best_option(track)]
     if lossless_only:
         tracks = [track for track in tracks if any(option.get("lossless") for option in _options(track))]
     tracks = _sort_tracks(tracks, query, mode)
@@ -99,7 +102,10 @@ def _render_results(query: str, tracks: list[dict], page: int, mode: str, lossle
         ))
 
     if not current:
-        lines.append("Ничего не найдено с выбранными фильтрами.")
+        lines.append(
+            "Не нашёл треков, которые можно скачать напрямую в подтверждённом качестве "
+            "256 kbps+ или lossless с разрешения источника. Попробуй другое название или исполнителя."
+        )
 
     rows = [number_buttons[i:i + 5] for i in range(0, len(number_buttons), 5)]
     navigation = []

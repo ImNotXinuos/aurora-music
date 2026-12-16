@@ -7,10 +7,13 @@ from app.providers.base import Track
 from app.providers import audius, soundcloud, youtube, spotify
 
 MIN_BITRATE_KBPS = 256
-PROVIDER_TIMEOUT_SECONDS = 10
+PROVIDER_TIMEOUT_SECONDS = 12
 PROVIDERS = (
     ("Audius", audius.search, True),
-    ("SoundCloud", soundcloud.search, bool(settings.soundcloud_token)),
+    ("SoundCloud", soundcloud.search, bool(
+        settings.soundcloud_token or
+        (settings.soundcloud_client_id and settings.soundcloud_client_secret)
+    )),
     ("YouTube", youtube.search, bool(settings.youtube_api_key)),
     ("Spotify", spotify.search, bool(settings.spotify_client_id and settings.spotify_client_secret)),
 )

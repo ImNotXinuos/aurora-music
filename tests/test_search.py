@@ -136,3 +136,28 @@ def test_search_results_are_cached_for_repeat_queries(monkeypatch):
     second["results"].clear()
     third = asyncio.run(search_module.search_tracks_with_status("NIGHT DRIVE"))
     assert len(third["results"]) == 1
+
+
+def test_simultaneous_identical_searches_share_provider_requests(monkeypatch):
+    import app.search as search_module
+
+    calls = {"count": 0}
+
+    async def fake_provider(query):
+        calls["count"] += 1
+        await asyncio.sleep(0.02)
+        return [Track("Night Drive", "Artist", source="Test")]
+
+    monkeypatch.setattr(search_module, "PROVIDERS", (("Test", fake_provider, True),))
+    search_module._SEARCH_CACHE.clear()
+    search_module._SEARCH_INFLIGHT.clear()
+
+    async def run():
+        return await asyncio.gather(
+            search_module.search_tracks_with_status("Night Drive"),
+            search_module.search_tracks_with_status("night drive"),
+        )
+
+    first, second = asyncio.run(run())
+    assert calls["count"] == 1
+    assert first == second

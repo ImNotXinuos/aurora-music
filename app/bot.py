@@ -1,5 +1,7 @@
 import asyncio
+import hashlib
 import logging
+import sqlite3
 import os
 import re
 import tempfile
@@ -29,6 +31,57 @@ MAX_AUDIO_BYTES = 48 * 1024 * 1024
 MAX_SOURCE_BYTES = 250 * 1024 * 1024
 SEARCH_CACHE_TTL = 600
 SEARCH_CACHE: dict[tuple[int, str], tuple[float, list[dict]]] = {}
+AUDIO_CACHE_DB = os.getenv("AUDIO_CACHE_DB_PATH", "/tmp/aurora_audio_cache.sqlite3")
+
+
+def _audio_cache_key(provider: str, track_id: str, lossless: bool) -> str:
+    return hashlib.sha256(f"{provider}:{track_id}:{int(lossless)}".encode()).hexdigest()
+
+
+def _audio_cache_connection():
+    os.makedirs(os.path.dirname(AUDIO_CACHE_DB) or ".", exist_ok=True)
+    db = sqlite3.connect(AUDIO_CACHE_DB, timeout=10)
+    db.execute("""CREATE TABLE IF NOT EXISTS telegram_audio_cache (
+        cache_key TEXT PRIMARY KEY, file_id TEXT NOT NULL, media_type TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+    )""")
+    return db
+
+
+def _audio_cache_get_sync(cache_key: str):
+    with _audio_cache_connection() as db:
+        return db.execute(
+            "SELECT file_id, media_type FROM telegram_audio_cache WHERE cache_key = ?",
+            (cache_key,),
+        ).fetchone()
+
+
+def _audio_cache_put_sync(cache_key: str, file_id: str, media_type: str):
+    with _audio_cache_connection() as db:
+        db.execute(
+            """INSERT OR REPLACE INTO telegram_audio_cache
+               (cache_key, file_id, media_type, updated_at) VALUES (?, ?, ?, ?)""",
+            (cache_key, file_id, media_type, int(time.time())),
+        )
+
+
+def _audio_cache_delete_sync(cache_key: str):
+    if os.path.exists(AUDIO_CACHE_DB):
+        with _audio_cache_connection() as db:
+            db.execute("DELETE FROM telegram_audio_cache WHERE cache_key = ?", (cache_key,))
+
+
+async def _audio_cache_get(cache_key: str):
+    return await asyncio.to_thread(_audio_cache_get_sync, cache_key)
+
+
+async def _audio_cache_put(cache_key: str, file_id: str, media_type: str):
+    await asyncio.to_thread(_audio_cache_put_sync, cache_key, file_id, media_type)
+
+
+async def _audio_cache_delete(cache_key: str):
+    await asyncio.to_thread(_audio_cache_delete_sync, cache_key)
+
 
 
 async def _cached_search(chat_id: int, query: str) -> list[dict]:
@@ -204,6 +257,35 @@ def _audio_extension(content_type: str, url: str, first_bytes: bytes) -> str:
 
 
 async def _send_track(callback: CallbackQuery, track: dict, provider: str, track_id: str, lossless: bool = False) -> None:
+    title = str(track.get("title") or "Unknown")[:64]
+    artist = str(track.get("artist") or "Unknown")[:64]
+    cache_key = _audio_cache_key(provider, track_id, lossless)
+    try:
+        cached = await _audio_cache_get(cache_key)
+    except Exception:
+        logging.exception("audio cache: read failed; continuing with source download")
+        cached = None
+
+    if cached:
+        cached_file_id, media_type = cached
+        logging.info("audio cache: hit provider=%s track_id=%s", provider, track_id)
+        try:
+            if media_type == "audio":
+                await callback.bot.send_audio(
+                    chat_id=callback.message.chat.id, audio=cached_file_id,
+                    title=title, performer=artist,
+                )
+            else:
+                await callback.bot.send_document(
+                    chat_id=callback.message.chat.id, document=cached_file_id,
+                    caption=f"🎵 {title} — {artist}",
+                )
+            logging.info("audio cache: Telegram file_id sent successfully")
+            return
+        except TelegramBadRequest:
+            logging.warning("audio cache: stale file_id; removing cache entry")
+            await _audio_cache_delete(cache_key)
+
     logging.info("download: start track_id=%s", track_id)
     progress = await callback.message.answer("⬇️ Проверяю источник и загружаю аудиофайл…")
     temp_path = None
@@ -339,31 +421,41 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
             send_path = compressed_path
             send_extension = ".mp3"
 
-        title = str(track.get("title") or "Unknown")[:64]
-        artist = str(track.get("artist") or "Unknown")[:64]
         filename = f"{title} - {artist}{send_extension}"
         upload = FSInputFile(send_path, filename=filename, chunk_size=1024 * 1024)
 
         logging.info("download: received bytes=%s sent_bytes=%s extension=%s", source_size, os.path.getsize(send_path), send_extension)
         if send_extension in {".mp3", ".m4a"}:
             try:
-                await callback.bot.send_audio(
+                sent_message = await callback.bot.send_audio(
                     chat_id=callback.message.chat.id,
                     audio=upload,
                     title=title,
                     performer=artist,
                 )
+                media_type = "audio"
+                sent_media = sent_message.audio
             except TelegramBadRequest:
-                await callback.bot.send_document(
+                sent_message = await callback.bot.send_document(
                     chat_id=callback.message.chat.id,
                     document=FSInputFile(send_path, filename=filename, chunk_size=1024 * 1024),
                 )
+                media_type = "document"
+                sent_media = sent_message.document
         else:
-            await callback.bot.send_document(
+            sent_message = await callback.bot.send_document(
                 chat_id=callback.message.chat.id,
                 document=upload,
                 caption=f"🎵 {title} — {artist}",
             )
+            media_type = "document"
+            sent_media = sent_message.document
+        if sent_media and sent_media.file_id:
+            try:
+                await _audio_cache_put(cache_key, sent_media.file_id, media_type)
+                logging.info("audio cache: saved Telegram file_id provider=%s track_id=%s", provider, track_id)
+            except Exception:
+                logging.exception("audio cache: save failed")
         logging.info("download: Telegram upload completed")
         await progress.delete()
     finally:

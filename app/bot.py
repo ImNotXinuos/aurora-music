@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import tempfile
+import time
 import imageio_ffmpeg
 from html import escape
 from urllib.parse import urlparse
@@ -26,6 +27,29 @@ DOWNLOAD_PATH = re.compile(r"^/api/download/(audius|archive|commons|openverse)/(
 QUERY_RE = re.compile(r"(?m)^🔎 Запрос: (.*)$")
 MAX_AUDIO_BYTES = 48 * 1024 * 1024
 MAX_SOURCE_BYTES = 250 * 1024 * 1024
+SEARCH_CACHE_TTL = 600
+SEARCH_CACHE: dict[tuple[int, str], tuple[float, list[dict]]] = {}
+
+
+async def _cached_search(chat_id: int, query: str) -> list[dict]:
+    key = (chat_id, query.casefold().strip())
+    now = time.monotonic()
+    cached = SEARCH_CACHE.get(key)
+    if cached and now - cached[0] < SEARCH_CACHE_TTL:
+        logging.info("search: cache hit chat_id=%s", chat_id)
+        return cached[1]
+
+    logging.info("search: cache miss chat_id=%s", chat_id)
+    tracks = await _cached_search(message.chat.id, query)
+    SEARCH_CACHE[key] = (now, tracks)
+    # Keep memory bounded on the free Render instance.
+    for old_key, (created, _) in list(SEARCH_CACHE.items()):
+        if now - created >= SEARCH_CACHE_TTL:
+            SEARCH_CACHE.pop(old_key, None)
+    while len(SEARCH_CACHE) > 100:
+        oldest = min(SEARCH_CACHE, key=lambda item: SEARCH_CACHE[item][0])
+        SEARCH_CACHE.pop(oldest, None)
+    return tracks
 
 
 def _query_from_message(message: Message) -> str:
@@ -139,7 +163,7 @@ def _render_results(query: str, tracks: list[dict], page: int, mode: str, lossle
 async def _search_and_render(message: Message, query: str, page: int = 0, mode: str = "relevance", lossless_only: bool = False):
     status = await message.answer("🔎 Ищу музыку…")
     try:
-        tracks = await search_tracks(query)
+        tracks = await _cached_search(callback.message.chat.id, query)
         text, keyboard, _ = _render_results(query, tracks, page, mode, lossless_only)
         await status.edit_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
     except Exception:
@@ -318,7 +342,7 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
         title = str(track.get("title") or "Unknown")[:64]
         artist = str(track.get("artist") or "Unknown")[:64]
         filename = f"{title} - {artist}{send_extension}"
-        upload = FSInputFile(send_path, filename=filename)
+        upload = FSInputFile(send_path, filename=filename, chunk_size=1024 * 1024)
 
         logging.info("download: received bytes=%s sent_bytes=%s extension=%s", source_size, os.path.getsize(send_path), send_extension)
         if send_extension in {".mp3", ".m4a"}:
@@ -332,7 +356,7 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
             except TelegramBadRequest:
                 await callback.bot.send_document(
                     chat_id=callback.message.chat.id,
-                    document=FSInputFile(send_path, filename=filename),
+                    document=FSInputFile(send_path, filename=filename, chunk_size=1024 * 1024),
                 )
         else:
             await callback.bot.send_document(

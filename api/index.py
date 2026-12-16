@@ -58,7 +58,7 @@ async def download_audius(track_id: str):
     if not destination:
         raise HTTPException(
             status_code=404,
-            detail="Загрузка недоступна: автор не разрешил скачивание или качество оригинала не подтверждено (нужно 256 kbps+ или lossless).",
+            detail="Загрузка недоступна: источник не предоставил разрешённый прямой аудиофайл.",
         )
     return RedirectResponse(destination, status_code=302)
 

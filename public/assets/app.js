@@ -8,8 +8,9 @@ function el(tag,cls,text){
   if(text!==undefined) node.textContent=text;
   return node;
 }
-function refreshIcons(root=document){
-  if(window.lucide?.createIcons) window.lucide.createIcons({root,attrs:{'stroke-width':1.8}});
+function iconMarkup(name,extraClass=''){
+  const paths={"search-x":"<path d=\"m3 3 18 18\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.35-4.35\"/>","music-2":"<circle cx=\"8\" cy=\"18\" r=\"4\"/><path d=\"M12 18V2l8-2v16\"/><circle cx=\"16\" cy=\"16\" r=\"4\"/>","loader-circle":"<path d=\"M21 12a9 9 0 1 1-6.2-8.56\"/>"};
+  return '<svg class="icon '+extraClass+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||'')+'</svg>';
 }
 function externalLink(url,label,className='source-link'){
   if(!url) return null;
@@ -29,10 +30,9 @@ function render(items){
   if(!items.length){
     const empty=el('div','empty');
     const icon=el('div','empty-icon');
-    icon.innerHTML='<i data-lucide="search-x"></i>';
+    icon.innerHTML=iconMarkup('search-x');
     empty.append(icon,el('h3','','Ничего не найдено'),el('p','','Попробуй изменить запрос или добавить имя исполнителя.'));
     results.append(empty);
-    refreshIcons(results);
     return;
   }
   for(const track of items){
@@ -46,7 +46,7 @@ function render(items){
       card.append(image);
     }else{
       const cover=el('div','track-art track-art-placeholder');
-      cover.innerHTML='<i data-lucide="music-2"></i>';
+      cover.innerHTML=iconMarkup('music-2');
       card.append(cover);
     }
     const body=el('div','track-info');
@@ -69,7 +69,6 @@ function render(items){
     card.append(body);
     results.append(card);
   }
-  refreshIcons(results);
 }
 form.addEventListener('submit',async event=>{
   event.preventDefault();
@@ -77,11 +76,10 @@ form.addEventListener('submit',async event=>{
   if(!query) return;
   const loading=el('div','empty');
   const icon=el('div','empty-icon');
-  icon.innerHTML='<i data-lucide="loader-circle"></i>';
+  icon.innerHTML=iconMarkup('loader-circle','spin-icon');
   loading.append(icon,el('h3','','Ищем музыку'),el('p','','Проверяем доступные источники…'));
   results.replaceChildren(loading);
   results.setAttribute('aria-busy','true');
-  refreshIcons(results);
   try{
     const response=await fetch('/api/search',{
       method:'POST',
@@ -112,4 +110,3 @@ document.querySelectorAll('.bottom-nav a').forEach(link=>{
     }
   });
 });
-refreshIcons();

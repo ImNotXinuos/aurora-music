@@ -44,7 +44,7 @@ async def search(query: str) -> list[Track]:
     params = {
         "action": "query", "format": "json", "generator": "search",
         "gsrsearch": f"filetype:audio {query}", "gsrnamespace": 6,
-        "gsrlimit": 15, "prop": "imageinfo",
+        "gsrlimit": 50, "prop": "imageinfo",
         "iiprop": "url|mime|extmetadata",
     }
     headers = {"User-Agent": "AURORA-MUSIC/1.0 (music search bot)"}

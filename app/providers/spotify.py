@@ -75,5 +75,6 @@ async def search(query: str) -> list[Track]:
             artwork_url=images[0].get("url") if images else None,
             source="Spotify",
             source_url=external.get("spotify") or "https://open.spotify.com",
+            popularity_score=float(row.get("popularity") or 0),
         ))
     return tracks

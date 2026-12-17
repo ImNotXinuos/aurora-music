@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import logging
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -18,6 +19,23 @@ from app.providers.openverse import resolve_download as resolve_openverse_downlo
 from app.search import PROVIDERS, search_tracks_with_status
 
 app = FastAPI(title="AURORA MUSIC Serverless", version="0.5.0")
+_background_updates: set[asyncio.Task] = set()
+
+
+async def _process_telegram_update(bot: Bot, update: Update, update_id: int | None) -> None:
+    try:
+        await dp.feed_update(bot, update)
+        logging.info("WEBHOOK_DIAG handled update_id=%s", update_id)
+    except Exception:
+        logging.exception("WEBHOOK_DIAG update processing failed update_id=%s", update_id)
+    finally:
+        await bot.session.close()
+
+
+def _schedule_telegram_update(bot: Bot, update: Update, update_id: int | None) -> None:
+    task = asyncio.create_task(_process_telegram_update(bot, update, update_id))
+    _background_updates.add(task)
+    task.add_done_callback(_background_updates.discard)
 
 
 @app.on_event("startup")
@@ -168,42 +186,26 @@ async def telegram_webhook(
     ):
         raise HTTPException(status_code=403, detail="Invalid webhook secret")
 
-    bot = Bot(token=settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    payload = await request.json()
     try:
-        origin = settings.webapp_url.rstrip("/") if settings.webapp_url else ""
-        if not origin.startswith("https://"):
-            raise HTTPException(status_code=503, detail="WEBAPP_URL must use HTTPS")
-        allowed_updates = sorted(set(dp.resolve_used_update_types()) | {"callback_query"})
-        await bot.set_webhook(
-            url=f"{origin}/api/webhook",
-            secret_token=settings.webhook_secret,
-            allowed_updates=allowed_updates,
-            drop_pending_updates=False,
+        update = Update.model_validate(
+            payload,
+            context={
+                "bot": Bot(
+                    token=settings.bot_token,
+                    default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+                )
+            },
         )
-        webhook_info = await bot.get_webhook_info()
-        logging.warning(
-            "WEBHOOK_DIAG registered allowed_updates=%s telegram_allowed_updates=%s pending=%s",
-            allowed_updates, webhook_info.allowed_updates, webhook_info.pending_update_count,
-        )
-        payload = await request.json()
-        callback = payload.get("callback_query") or {}
-        message = callback.get("message") or {}
-        logging.warning(
-            "WEBHOOK_DIAG update_id=%s update_keys=%s callback_keys=%s callback_data=%r message_text=%r",
-            payload.get("update_id"),
-            sorted(payload.keys()),
-            sorted(callback.keys()),
-            callback.get("data"),
-            (message.get("text") or message.get("caption") or "")[:300],
-        )
-        update = Update.model_validate(payload, context={"bot": bot})
-        await dp.feed_update(bot, update)
-        logging.warning("WEBHOOK_DIAG handled update_id=%s", payload.get("update_id"))
     except Exception:
-        logging.exception("WEBHOOK_DIAG update processing failed")
-        raise
-    finally:
-        await bot.session.close()
+        logging.exception("WEBHOOK_DIAG invalid update payload")
+        raise HTTPException(status_code=400, detail="Invalid Telegram update")
+
+    # Telegram must receive HTTP 200 immediately. Never perform slow bot work,
+    # file downloads, uploads, or webhook re-registration inside this request.
+    # The background task owns and closes its Bot session after processing.
+    bot = update.bot
+    _schedule_telegram_update(bot, update, payload.get("update_id"))
     return {"ok": True}
 
 

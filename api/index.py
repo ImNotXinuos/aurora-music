@@ -93,6 +93,9 @@ async def search(request: SearchRequest):
     if not query:
         raise HTTPException(status_code=422, detail="Search query cannot be blank")
     payload = await search_tracks_with_status(query)
+    # This app promises a downloadable audio file, not just catalogue metadata.
+    # Hide entries that have no source-approved direct download option.
+    payload["results"] = [row for row in payload.get("results", []) if row.get("download_options")]
     return {"query": query, **payload}
 
 

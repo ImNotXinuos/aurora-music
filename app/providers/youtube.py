@@ -35,7 +35,7 @@ async def search(query: str) -> list[Track]:
                 "q": query,
                 "type": "video",
                 "videoCategoryId": "10",
-                "maxResults": 10,
+                "maxResults": 50,
                 "safeSearch": "none",
             },
         )

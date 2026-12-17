@@ -114,20 +114,24 @@ async def resolve_download(track_id: str) -> str | None:
         if not token:
             return None
         try:
-            response = await client.get(
+            async with client.stream(
+                "GET",
                 f"{API}/tracks/{track_id}/download",
                 headers={"Authorization": f"OAuth {token}", "accept": "*/*"},
-            )
+            ) as response:
+                if response.status_code >= 400:
+                    return None
+                parsed = urlparse(str(response.url))
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+                # The official endpoint must redirect to SoundCloud's own media CDN.
+                # Inspect response headers only; never download the whole audio file into Render memory.
+                if (
+                    parsed.scheme == "https"
+                    and parsed.hostname
+                    and (parsed.hostname.endswith(".sndcdn.com") or parsed.hostname == "sndcdn.com")
+                    and (content_type.startswith("audio/") or content_type == "application/octet-stream")
+                ):
+                    return str(response.url)
         except httpx.HTTPError:
             return None
-        if response.status_code >= 400:
-            return None
-        parsed = urlparse(str(response.url))
-        content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
-        # The official endpoint must redirect to SoundCloud's own media CDN.
-        # Never try alternate extraction methods if the track is not downloadable.
-        if parsed.scheme == "https" and parsed.hostname and (
-            parsed.hostname.endswith(".sndcdn.com") or parsed.hostname == "sndcdn.com"
-        ) and content_type.startswith("audio/"):
-            return str(response.url)
     return None

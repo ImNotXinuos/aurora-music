@@ -65,7 +65,7 @@ async def search(query: str) -> list[Track]:
             f"{API}/tracks",
             params={
                 "q": query,
-                "limit": 15,
+                "limit": 50,
                 "linked_partitioning": "true",
                 "access": "playable",
             },

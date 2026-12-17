@@ -65,9 +65,27 @@ async def _item_details(client: httpx.AsyncClient, item_path: str) -> tuple[dict
     if not _rights_allowed(item):
         return item, []
     files = _audio_files(payload.get("resources") or payload)
-    # Keep only compact downloadable audio; do not make users wait for huge archive masters.
-    files = [(url, size) for url, size in files if size is None or size <= 48 * 1024 * 1024]
-    files.sort(key=lambda row: (0 if row[0].casefold().endswith(".mp3") else 1, row[1] or 48 * 1024 * 1024, row[0]))
+
+    async def verify_file(candidate):
+        url, declared_size = candidate
+        if declared_size is not None and (declared_size <= 0 or declared_size > 48 * 1024 * 1024):
+            return None
+        try:
+            head = await client.head(url)
+            if head.status_code >= 400:
+                return None
+            mime = head.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            size_text = head.headers.get("content-length", "")
+            size = int(size_text) if size_text.isdigit() else declared_size
+            if not mime.startswith("audio/") or size is None or size <= 0 or size > 48 * 1024 * 1024:
+                return None
+            return (url, size)
+        except (httpx.HTTPError, ValueError):
+            return None
+
+    verified = await asyncio.gather(*(verify_file(candidate) for candidate in files[:8]))
+    files = [row for row in verified if row]
+    files.sort(key=lambda row: (0 if row[0].casefold().endswith(".mp3") else 1, row[1], row[0]))
     return item, files
 
 

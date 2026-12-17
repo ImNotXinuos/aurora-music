@@ -41,7 +41,7 @@ def _decode_key(value: str) -> tuple[str, str] | None:
 
 
 def _rights_open(row: dict) -> bool:
-    rights = " ".join(_values(row.get("edmRights"))).casefold()
+    rights = " ".join(_values(row.get("edmRights") or row.get("rights"))).casefold()
     return any(marker in rights for marker in OPEN_RIGHTS)
 
 
@@ -109,8 +109,11 @@ async def search(query: str) -> list[Track]:
         semaphore = asyncio.Semaphore(6)
 
         async def inspect(item):
-            dataset = str(item.get("datasetName") or "")
-            record = str(item.get("id") or "")
+            europeana_id = str(item.get("id") or "").strip("/")
+            parts = europeana_id.split("/", 1)
+            if len(parts) != 2:
+                return None
+            dataset, record = parts
             if not dataset or not record or "/" in dataset or "/" in record:
                 return None
             async with semaphore:

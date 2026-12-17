@@ -121,18 +121,25 @@ def _options(track: dict) -> list[dict]:
     return track.get("download_options") or []
 
 
-def _best_option(track: dict) -> dict | None:
+def _best_option(track: dict, lossless_only: bool = False) -> dict | None:
     options = _options(track)
     valid = []
     for option in options:
         match = DOWNLOAD_PATH.fullmatch(option.get("url") or "")
-        if match:
+        if match and (not lossless_only or option.get("lossless")):
             valid.append((option, match.group(1), match.group(2)))
     if not valid:
         return None
+    # In normal mode never prefer a huge lossless original over an available
+    # compressed version. Lossless is selected only when explicitly requested
+    # or when the source has no compressed alternative.
+    if not lossless_only:
+        compressed = [row for row in valid if not row[0].get("lossless")]
+        if compressed:
+            valid = compressed
     option, provider, track_id = max(
         valid,
-        key=lambda row: (bool(row[0].get("lossless")), row[0].get("bitrate_kbps") or 0),
+        key=lambda row: row[0].get("bitrate_kbps") or 0,
     )
     return {**option, "provider": provider, "track_id": track_id}
 
@@ -151,9 +158,7 @@ def _sort_tracks(tracks: list[dict], query: str, mode: str) -> list[dict]:
 def _render_results(query: str, tracks: list[dict], page: int, mode: str, lossless_only: bool):
     # This bot is a downloader, not a metadata catalogue: never offer a
     # selectable result unless the source explicitly permits downloading and provides a file.
-    tracks = [track for track in tracks if _best_option(track)]
-    if lossless_only:
-        tracks = [track for track in tracks if any(option.get("lossless") for option in _options(track))]
+    tracks = [track for track in tracks if _best_option(track, lossless_only)]
     tracks = _sort_tracks(tracks, query, mode)
     pages = max(1, (len(tracks) + 9) // 10)
     page = max(0, min(page, pages - 1))
@@ -172,7 +177,7 @@ def _render_results(query: str, tracks: list[dict], page: int, mode: str, lossle
         title = escape(str(track.get("title") or "Без названия"))
         artist = escape(str(track.get("artist") or "Неизвестный исполнитель"))
         duration = _duration(track.get("duration_seconds"))
-        option = _best_option(track)
+        option = _best_option(track, lossless_only)
         quality = ""
         if option:
             quality = " · Lossless" if option.get("lossless") else f" · {option.get('bitrate_kbps')} kbps"
@@ -375,7 +380,7 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
                     process = await asyncio.create_subprocess_exec(
                         imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-y",
                         "-i", "pipe:0", "-vn", "-codec:a", "libmp3lame",
-                        "-b:a", "96k", "-ac", "2", "-ar", "44100", "-f", "mp3",
+                        "-b:a", "96k", "-compression_level", "0", "-ac", "2", "-ar", "44100", "-f", "mp3",
                         compressed_path,
                         stdin=asyncio.subprocess.PIPE,
                         stdout=asyncio.subprocess.DEVNULL,
@@ -586,10 +591,8 @@ async def pick_result(callback: CallbackQuery) -> None:
         tracks = await _cached_search(callback.message.chat.id, query)
         # Match the visible list exactly; catalogue-only entries are removed
         # before page/offset calculations so a click cannot select another row.
-        tracks = [track for track in tracks if _best_option(track)]
+        tracks = [track for track in tracks if _best_option(track, lossless == "1")]
         logging.info("pick: downloadable tracks returned=%s", len(tracks))
-        if lossless == "1":
-            tracks = [track for track in tracks if any(option.get("lossless") for option in _options(track))]
         tracks = _sort_tracks(tracks, query, mode)
         index = int(page) * 10 + int(offset)
         if index < 0 or index >= len(tracks):
@@ -597,7 +600,7 @@ async def pick_result(callback: CallbackQuery) -> None:
             return
         track = tracks[index]
         logging.info("pick: selected title=%r artist=%r", track.get("title"), track.get("artist"))
-        option = _best_option(track)
+        option = _best_option(track, lossless == "1")
         if not option:
             logging.warning("pick: selected result has no permitted download option")
             await callback.message.answer(

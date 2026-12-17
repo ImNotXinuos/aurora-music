@@ -13,6 +13,7 @@ from aiogram.enums import ParseMode
 from app.bot import dp
 from app.config import settings
 from app.providers.audius import resolve_verified_download
+from app.providers.ccmixter import resolve_download as resolve_ccmixter_download
 from app.providers.internet_archive import resolve_download as resolve_archive_download
 from app.providers.wikimedia_commons import resolve_download as resolve_commons_download
 from app.providers.openverse import resolve_download as resolve_openverse_download
@@ -134,6 +135,17 @@ async def download_openverse(identifier: str):
         destination = None
     if not destination:
         raise HTTPException(status_code=404, detail="Openverse не предоставил разрешённый аудиофайл.")
+    return RedirectResponse(destination, status_code=302)
+
+
+@app.get("/api/download/ccmixter/{track_reference}")
+async def download_ccmixter(track_reference: str):
+    try:
+        destination = await resolve_ccmixter_download(track_reference)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(status_code=404, detail="ccMixter не предоставил доступный аудиофайл.")
     return RedirectResponse(destination, status_code=302)
 
 

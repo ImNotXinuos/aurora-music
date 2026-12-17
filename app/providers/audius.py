@@ -92,7 +92,7 @@ async def search(query: str) -> list[Track]:
     async with httpx.AsyncClient(timeout=TIMEOUT, headers=_headers()) as client:
         response = await client.get(
             f"{API}/tracks/search",
-            params={"query": query, "limit": 15},
+            params={"query": query, "limit": 100},
         )
         response.raise_for_status()
         rows = (response.json().get("data") or [])

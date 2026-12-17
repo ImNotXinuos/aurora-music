@@ -28,9 +28,14 @@ def _audio_file(files: list[dict]) -> dict | None:
         lower = name.lower()
         if item.get("private") == "true" or not any(lower.endswith(ext) for ext in AUDIO_EXTENSIONS):
             continue
-        if str(item.get("source") or "").lower() == "original":
-            candidates.append(item)
-    return max(candidates, key=lambda row: int(row.get("size") or 0), default=None)
+        size = int(item.get("size") or 0)
+        # Prefer a ready-to-send public audio rendition over a huge source master.
+        # Derivative MP3/OGG/M4A files are valid when the archive exposes them.
+        under_telegram_limit = 0 < size <= 48 * 1024 * 1024
+        extension_rank = 0 if lower.endswith(".mp3") else 1 if lower.endswith((".m4a", ".ogg", ".oga")) else 2
+        original_rank = 0 if str(item.get("source") or "").lower() == "original" else 1
+        candidates.append(((0 if under_telegram_limit else 1, extension_rank, size or 10**18, original_rank), item))
+    return min(candidates, key=lambda pair: pair[0])[1] if candidates else None
 
 
 async def _metadata(client: httpx.AsyncClient, identifier: str) -> tuple[dict, dict] | None:
@@ -51,7 +56,7 @@ async def search(query: str) -> list[Track]:
     params = {
         "q": f'mediatype:audio AND (licenseurl:*creativecommons.org* OR licenseurl:*publicdomain*) AND ({query})',
         "fl[]": ["identifier", "title", "creator", "year"],
-        "rows": 15,
+        "rows": 100,
         "page": 1,
         "output": "json",
     }

@@ -14,6 +14,8 @@ from app.bot import dp
 from app.config import settings
 from app.providers.audius import resolve_verified_download
 from app.providers.ccmixter import resolve_download as resolve_ccmixter_download
+from app.providers.jamendo import resolve_download as resolve_jamendo_download
+from app.providers.freesound import resolve_download as resolve_freesound_download
 from app.providers.internet_archive import resolve_download as resolve_archive_download
 from app.providers.wikimedia_commons import resolve_download as resolve_commons_download
 from app.providers.openverse import resolve_download as resolve_openverse_download
@@ -146,6 +148,28 @@ async def download_ccmixter(track_reference: str):
         destination = None
     if not destination:
         raise HTTPException(status_code=404, detail="ccMixter не предоставил доступный аудиофайл.")
+    return RedirectResponse(destination, status_code=302)
+
+
+@app.get("/api/download/jamendo/{track_id}")
+async def download_jamendo(track_id: int):
+    try:
+        destination = await resolve_jamendo_download(track_id)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(status_code=404, detail="Jamendo не разрешил загрузку этого трека.")
+    return RedirectResponse(destination, status_code=302)
+
+
+@app.get("/api/download/freesound/{sound_id}")
+async def download_freesound(sound_id: int):
+    try:
+        destination = await resolve_freesound_download(sound_id)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(status_code=404, detail="Freesound не предоставил разрешённый MP3 preview.")
     return RedirectResponse(destination, status_code=302)
 
 

@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 
 from app.config import settings
 from app.providers.base import Track
-from app.providers import audius, deezer, itunes, soundcloud, youtube, spotify, internet_archive, wikimedia_commons, openverse, ccmixter, jamendo, freesound, loc, europeana
+from app.providers import audius, deezer, itunes, soundcloud, youtube, spotify, internet_archive, wikimedia_commons, openverse, ccmixter, jamendo, freesound, loc, europeana, uncommon_ear
 
 PROVIDER_TIMEOUT_SECONDS = 18
 SEARCH_CACHE_TTL_SECONDS = 3600
@@ -20,6 +20,7 @@ PROVIDERS = (
     ("Freesound", freesound.search, bool(settings.freesound_api_key)),
     ("Library of Congress", loc.search, True),
     ("Europeana", europeana.search, bool(settings.europeana_api_key)),
+    ("Uncommon Ear · CC0", uncommon_ear.search, bool(settings.uncommon_ear_api_key)),
     ("Internet Archive", internet_archive.search, True),
     ("Wikimedia Commons", wikimedia_commons.search, True),
     ("Apple Music catalog", itunes.search, True),

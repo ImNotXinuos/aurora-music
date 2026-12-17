@@ -94,7 +94,7 @@ async def search(query: str) -> list[Track]:
     async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True, headers=headers) as client:
         response = await client.get(
             f"{API}/audio/",
-            params={"q": query, "fo": "json", "c": 8, "sp": 1},
+            params={"q": query, "fo": "json", "c": 5, "sp": 1},
         )
         response.raise_for_status()
         rows = response.json().get("results") or []

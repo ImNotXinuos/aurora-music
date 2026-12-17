@@ -100,7 +100,7 @@ async def search(query: str) -> list[Track]:
                 "reusability": "open",
                 "media": "true",
                 "qf": "TYPE:SOUND",
-                "rows": 20,
+                "rows": 6,
                 "profile": "rich",
             },
         )

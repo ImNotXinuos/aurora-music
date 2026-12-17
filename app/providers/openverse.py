@@ -32,7 +32,7 @@ async def search(query: str) -> list[Track]:
             f"{API}/audio/",
             params={
                 "q": query,
-                "page_size": 30,
+                "page_size": 50,
                 "license_type": "all-cc",
                 "filter_dead": "true",
                 "mature": "false",

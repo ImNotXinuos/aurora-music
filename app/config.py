@@ -10,6 +10,7 @@ class Settings:
     audius_api_key: str = os.getenv("AUDIUS_API_KEY", "")
     jamendo_client_id: str = os.getenv("JAMENDO_CLIENT_ID", "")
     freesound_api_key: str = os.getenv("FREESOUND_API_KEY", "")
+    europeana_api_key: str = os.getenv("EUROPEANA_API_KEY", "")
     soundcloud_token: str = os.getenv("SOUNDCLOUD_ACCESS_TOKEN", "")
     soundcloud_client_id: str = os.getenv("SOUNDCLOUD_CLIENT_ID", "")
     soundcloud_client_secret: str = os.getenv("SOUNDCLOUD_CLIENT_SECRET", "")

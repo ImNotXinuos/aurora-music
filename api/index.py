@@ -18,6 +18,7 @@ from app.providers.jamendo import resolve_download as resolve_jamendo_download
 from app.providers.freesound import resolve_download as resolve_freesound_download
 from app.providers.loc import resolve_download as resolve_loc_download
 from app.providers.soundcloud import resolve_download as resolve_soundcloud_download
+from app.providers.europeana import resolve_download as resolve_europeana_download
 from app.providers.internet_archive import resolve_download as resolve_archive_download
 from app.providers.wikimedia_commons import resolve_download as resolve_commons_download
 from app.providers.openverse import resolve_download as resolve_openverse_download
@@ -194,6 +195,17 @@ async def download_soundcloud(track_id: str):
         destination = None
     if not destination:
         raise HTTPException(status_code=404, detail="SoundCloud не разрешил скачивание этого трека.")
+    return RedirectResponse(destination, status_code=302)
+
+
+@app.get("/api/download/europeana/{record_key}")
+async def download_europeana(record_key: str):
+    try:
+        destination = await resolve_europeana_download(record_key)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(status_code=404, detail="Europeana не предоставила доступный аудиофайл с открытой лицензией.")
     return RedirectResponse(destination, status_code=302)
 
 

@@ -35,7 +35,7 @@ def _item_path(value: str) -> str | None:
 def _audio_files(value):
     found = []
     if isinstance(value, dict):
-        if value.get("rights_restricted") is True or value.get("download_restricted") is True:
+        if value.get("rights_restricted") is True or value.get("download_restricted") is True or value.get("canDownload") is False:
             return found
         for key, child in value.items():
             if key in {"url", "download", "href", "filename"} and isinstance(child, str):

@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import time
+from urllib.parse import urlparse
 
 import httpx
 
@@ -88,6 +89,8 @@ async def search(query: str) -> list[Track]:
         duration_ms = row.get("duration")
         duration = int(duration_ms // 1000) if isinstance(duration_ms, (int, float)) and duration_ms > 0 else None
         permalink = row.get("permalink_url")
+        track_id = row.get("id")
+        can_download = row.get("downloadable") is True and isinstance(track_id, int)
         tracks.append(Track(
             title=row.get("title") or "Unknown",
             artist=user.get("username") or "Unknown",
@@ -95,5 +98,36 @@ async def search(query: str) -> list[Track]:
             artwork_url=artwork_url,
             source="SoundCloud",
             source_url=permalink if isinstance(permalink, str) and permalink.startswith("https://") else "https://soundcloud.com",
+            downloadable=can_download,
+            download_url=f"/api/download/soundcloud/{track_id}" if can_download else None,
+            provider_track_id=str(track_id) if can_download else None,
         ))
     return tracks
+
+
+
+async def resolve_download(track_id: str) -> str | None:
+    if not track_id.isdigit() or len(track_id) > 20:
+        return None
+    async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True) as client:
+        token = await _access_token(client)
+        if not token:
+            return None
+        try:
+            response = await client.get(
+                f"{API}/tracks/{track_id}/download",
+                headers={"Authorization": f"OAuth {token}", "accept": "*/*"},
+            )
+        except httpx.HTTPError:
+            return None
+        if response.status_code >= 400:
+            return None
+        parsed = urlparse(str(response.url))
+        content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+        # The official endpoint must redirect to SoundCloud's own media CDN.
+        # Never try alternate extraction methods if the track is not downloadable.
+        if parsed.scheme == "https" and parsed.hostname and (
+            parsed.hostname.endswith(".sndcdn.com") or parsed.hostname == "sndcdn.com"
+        ) and content_type.startswith("audio/"):
+            return str(response.url)
+    return None

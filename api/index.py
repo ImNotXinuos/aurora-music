@@ -17,6 +17,7 @@ from app.providers.ccmixter import resolve_download as resolve_ccmixter_download
 from app.providers.jamendo import resolve_download as resolve_jamendo_download
 from app.providers.freesound import resolve_download as resolve_freesound_download
 from app.providers.loc import resolve_download as resolve_loc_download
+from app.providers.soundcloud import resolve_download as resolve_soundcloud_download
 from app.providers.internet_archive import resolve_download as resolve_archive_download
 from app.providers.wikimedia_commons import resolve_download as resolve_commons_download
 from app.providers.openverse import resolve_download as resolve_openverse_download
@@ -182,6 +183,17 @@ async def download_loc(item_path: str):
         destination = None
     if not destination:
         raise HTTPException(status_code=404, detail="Library of Congress: разрешённый компактный аудиофайл не найден.")
+    return RedirectResponse(destination, status_code=302)
+
+
+@app.get("/api/download/soundcloud/{track_id}")
+async def download_soundcloud(track_id: str):
+    try:
+        destination = await resolve_soundcloud_download(track_id)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(status_code=404, detail="SoundCloud не разрешил скачивание этого трека.")
     return RedirectResponse(destination, status_code=302)
 
 

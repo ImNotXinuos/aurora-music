@@ -574,32 +574,33 @@ async def lossless_callback(callback: CallbackQuery) -> None:
 
 @dp.callback_query(F.data.startswith("pick:"))
 async def pick_result(callback: CallbackQuery) -> None:
-    logging.info("pick: callback received data=%s", callback.data)
+    logging.warning("PICK_DIAG handler entered data=%s", callback.data)
     try:
         _, offset, page, mode_code, lossless = (callback.data or "").split(":")
         query = _query_from_message(callback.message)
         if not query:
+            logging.warning("PICK_DIAG query missing from result message")
             await callback.answer("Не удалось восстановить поисковый запрос.", show_alert=True)
             return
         mode = {"r": "relevance", "a": "artist", "t": "title"}.get(mode_code, "relevance")
         try:
+            logging.warning("PICK_DIAG acknowledging callback")
             await callback.answer("Проверяю выбранный трек…")
+            logging.warning("PICK_DIAG callback acknowledged")
         except TelegramBadRequest as ack_error:
-            # An expired callback query must not cancel the actual download.
             logging.warning("pick: callback acknowledgement expired; continuing: %s", ack_error)
-        logging.info("pick: searching query=%r", query)
+        logging.warning("PICK_DIAG search started query=%r", query)
         tracks = await _cached_search(callback.message.chat.id, query)
-        # Match the visible list exactly; catalogue-only entries are removed
-        # before page/offset calculations so a click cannot select another row.
+        logging.warning("PICK_DIAG search finished raw_tracks=%s", len(tracks))
         tracks = [track for track in tracks if _best_option(track, lossless == "1")]
-        logging.info("pick: downloadable tracks returned=%s", len(tracks))
+        logging.warning("PICK_DIAG downloadable tracks=%s", len(tracks))
         tracks = _sort_tracks(tracks, query, mode)
         index = int(page) * 10 + int(offset)
         if index < 0 or index >= len(tracks):
             await callback.message.answer("Этот результат больше не найден. Повтори поиск.")
             return
         track = tracks[index]
-        logging.info("pick: selected title=%r artist=%r", track.get("title"), track.get("artist"))
+        logging.warning("PICK_DIAG selected title=%r artist=%r", track.get("title"), track.get("artist"))
         option = _best_option(track, lossless == "1")
         if not option:
             logging.warning("pick: selected result has no permitted download option")
@@ -607,8 +608,9 @@ async def pick_result(callback: CallbackQuery) -> None:
                 "Для этого результата нет разрешённой загрузки в любом доступном качестве."
             )
             return
-        logging.info("pick: authorized download option found")
+        logging.warning("PICK_DIAG entering send_track provider=%s track_id=%s", option["provider"], option["track_id"])
         await _send_track(callback, track, option["provider"], option["track_id"], bool(option.get("lossless")))
+        logging.warning("PICK_DIAG send_track returned")
     except Exception as exc:
         logging.exception("AURORA MUSIC pick handler failed")
         try:

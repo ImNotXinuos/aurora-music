@@ -335,13 +335,17 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
         # If Telegram cannot fetch/parse this provider URL, continue with the
         # existing streamed-download + upload fallback below.
         try:
-            logging.info("delivery: trying Telegram-side URL fetch provider=%s track_id=%s", provider, track_id)
-            remote_message = await callback.bot.send_audio(
-                chat_id=callback.message.chat.id,
-                audio=destination,
-                title=title,
-                performer=artist,
+            logging.warning("SEND_DIAG Telegram URL fetch started")
+            remote_message = await asyncio.wait_for(
+                callback.bot.send_audio(
+                    chat_id=callback.message.chat.id,
+                    audio=destination,
+                    title=title,
+                    performer=artist,
+                ),
+                timeout=12.0,
             )
+            logging.warning("SEND_DIAG Telegram URL fetch finished")
             if remote_message.audio and remote_message.audio.file_id:
                 try:
                     await _audio_cache_put(cache_key, remote_message.audio.file_id, "audio")
@@ -352,9 +356,11 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
             await progress.delete()
             return
         except TelegramBadRequest as direct_error:
-            logging.info("delivery: Telegram-side URL fetch unavailable; using upload fallback: %s", direct_error)
+            logging.warning("SEND_DIAG Telegram URL fetch rejected; switching to streamed upload: %s", direct_error)
+        except asyncio.TimeoutError:
+            logging.warning("SEND_DIAG Telegram URL fetch timed out after 12s; switching to streamed upload")
         except Exception:
-            logging.exception("delivery: Telegram-side URL fetch failed; using upload fallback")
+            logging.exception("SEND_DIAG Telegram URL fetch failed; switching to streamed upload")
 
         async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=15), follow_redirects=True) as client:
             async with client.stream("GET", destination) as response:

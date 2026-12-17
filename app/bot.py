@@ -266,10 +266,13 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
     title = str(track.get("title") or "Unknown")[:64]
     artist = str(track.get("artist") or "Unknown")[:64]
     cache_key = _audio_cache_key(provider, track_id, lossless)
+    logging.warning("SEND_DIAG entered provider=%s track_id=%s", provider, track_id)
+    cache_started = time.monotonic()
     try:
-        cached = await _audio_cache_get(cache_key)
-    except Exception:
-        logging.exception("audio cache: read failed; continuing with source download")
+        cached = await asyncio.wait_for(_audio_cache_get(cache_key), timeout=3.0)
+        logging.warning("SEND_DIAG cache read finished hit=%s elapsed=%.3fs", bool(cached), time.monotonic() - cache_started)
+    except Exception as exc:
+        logging.warning("SEND_DIAG cache read skipped error=%s elapsed=%.3fs", type(exc).__name__, time.monotonic() - cache_started)
         cached = None
 
     if cached:
@@ -292,8 +295,9 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
             logging.warning("audio cache: stale file_id; removing cache entry")
             await _audio_cache_delete(cache_key)
 
-    logging.info("download: start track_id=%s", track_id)
+    logging.warning("SEND_DIAG cache miss; starting download track_id=%s", track_id)
     progress = await callback.message.answer("⬇️ Проверяю источник и загружаю аудиофайл…")
+    logging.warning("SEND_DIAG progress message sent")
     temp_path = None
     compressed_path = None
     try:
@@ -302,7 +306,9 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
             destination = await resolve_verified_download(track_id)
         elif provider == "archive":
             from app.providers.internet_archive import resolve_download
-            destination = await resolve_download(track_id)
+            logging.warning("SEND_DIAG Archive.org resolver started")
+            destination = await asyncio.wait_for(resolve_download(track_id), timeout=18.0)
+            logging.warning("SEND_DIAG Archive.org resolver finished available=%s", bool(destination))
         elif provider == "commons":
             from app.providers.wikimedia_commons import resolve_download
             destination = await resolve_download(int(track_id))

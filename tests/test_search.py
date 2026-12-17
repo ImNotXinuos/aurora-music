@@ -123,7 +123,7 @@ def test_search_results_are_cached_for_repeat_queries(monkeypatch):
 
     async def fake_provider(query):
         calls["count"] += 1
-        return [Track("Night Drive", "Artist", source="Test")]
+        return [Track("Night Drive", "Artist", source="Test", popularity_score=80, downloadable=True, download_url="/api/download/audius/1")]
 
     monkeypatch.setattr(search_module, "PROVIDERS", (("Test", fake_provider, True),))
     search_module._SEARCH_CACHE.clear()

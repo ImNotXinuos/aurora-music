@@ -174,6 +174,17 @@ async def download_freesound(sound_id: int):
     return RedirectResponse(destination, status_code=302)
 
 
+@app.get("/api/download/loc/{item_path}")
+async def download_loc(item_path: str):
+    try:
+        destination = await resolve_loc_download(item_path)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(status_code=404, detail="Library of Congress: разрешённый компактный аудиофайл не найден.")
+    return RedirectResponse(destination, status_code=302)
+
+
 @app.post("/api/setup-webhook")
 async def setup_webhook(
     x_aurora_setup_secret: str | None = Header(default=None),

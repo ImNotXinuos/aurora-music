@@ -33,7 +33,7 @@ async def search(query: str) -> list[Track]:
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         response = await client.get(
             f"{API}/search",
-            params={"q": query, "limit": 25},
+            params={"q": query, "limit": 100},
             headers={"User-Agent": "AURORA-MUSIC/1.0"},
         )
         response.raise_for_status()

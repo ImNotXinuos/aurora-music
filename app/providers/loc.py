@@ -35,8 +35,10 @@ def _item_path(value: str) -> str | None:
 def _audio_files(value):
     found = []
     if isinstance(value, dict):
+        if value.get("rights_restricted") is True or value.get("download_restricted") is True:
+            return found
         for key, child in value.items():
-            if key in {"url", "download", "href"} and isinstance(child, str):
+            if key in {"url", "download", "href", "filename"} and isinstance(child, str):
                 parsed = urlparse(child)
                 path = parsed.path.casefold()
                 if parsed.scheme == "https" and parsed.hostname in {"loc.gov", "www.loc.gov", "tile.loc.gov"} and path.endswith(AUDIO_EXTENSIONS):
@@ -74,7 +76,7 @@ async def search(query: str) -> list[Track]:
     async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True, headers=headers) as client:
         response = await client.get(
             f"{API}/audio/",
-            params={"q": query, "fo": "json", "c": 50, "sp": 1},
+            params={"q": query, "fo": "json", "c": 8, "sp": 1},
         )
         response.raise_for_status()
         rows = response.json().get("results") or []

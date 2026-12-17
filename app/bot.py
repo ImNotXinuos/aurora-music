@@ -319,6 +319,32 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
             await progress.edit_text("Источник вернул небезопасную ссылку. Файл не загружен.")
             return
 
+        # Let Telegram fetch a public, authorized source URL itself. This avoids
+        # downloading the whole file to Render and uploading the same bytes again.
+        # If Telegram cannot fetch/parse this provider URL, continue with the
+        # existing streamed-download + upload fallback below.
+        try:
+            logging.info("delivery: trying Telegram-side URL fetch provider=%s track_id=%s", provider, track_id)
+            remote_message = await callback.bot.send_audio(
+                chat_id=callback.message.chat.id,
+                audio=destination,
+                title=title,
+                performer=artist,
+            )
+            if remote_message.audio and remote_message.audio.file_id:
+                try:
+                    await _audio_cache_put(cache_key, remote_message.audio.file_id, "audio")
+                    logging.info("audio cache: saved Telegram file_id from direct URL delivery")
+                except Exception:
+                    logging.exception("audio cache: save after direct URL delivery failed")
+            logging.info("delivery: Telegram-side URL fetch succeeded")
+            await progress.delete()
+            return
+        except TelegramBadRequest as direct_error:
+            logging.info("delivery: Telegram-side URL fetch unavailable; using upload fallback: %s", direct_error)
+        except Exception:
+            logging.exception("delivery: Telegram-side URL fetch failed; using upload fallback")
+
         async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=15), follow_redirects=True) as client:
             async with client.stream("GET", destination) as response:
                 logging.info("download: file response status=%s", response.status_code)

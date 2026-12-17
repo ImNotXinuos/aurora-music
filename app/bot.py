@@ -29,10 +29,11 @@ from app.providers.freesound import resolve_download as resolve_freesound_downlo
 from app.providers.loc import resolve_download as resolve_loc_download
 from app.providers.soundcloud import resolve_download as resolve_soundcloud_download
 from app.providers.europeana import resolve_download as resolve_europeana_download
+from app.providers.uncommon_ear import resolve_download as resolve_uncommon_ear_download
 from app.search import search_tracks
 
 dp = Dispatcher()
-DOWNLOAD_PATH = re.compile(r"^/api/download/(audius|archive|commons|openverse|ccmixter|jamendo|freesound|loc|soundcloud|europeana)/([A-Za-z0-9_.-]{1,180})$")
+DOWNLOAD_PATH = re.compile(r"^/api/download/(audius|archive|commons|openverse|ccmixter|jamendo|freesound|loc|soundcloud|europeana|uncommon-ear)/([A-Za-z0-9_.-]{1,180})$")
 QUERY_RE = re.compile(r"(?m)^🔎 Запрос: (.*)$")
 MAX_AUDIO_BYTES = 48 * 1024 * 1024
 MAX_SOURCE_BYTES = 250 * 1024 * 1024
@@ -333,6 +334,8 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
             destination = await resolve_soundcloud_download(track_id)
         elif provider == "europeana":
             destination = await resolve_europeana_download(track_id)
+        elif provider == "uncommon-ear":
+            destination = await resolve_uncommon_ear_download(track_id)
         else:
             destination = None
         logging.info("download: resolver finished provider=%s available=%s", provider, bool(destination))

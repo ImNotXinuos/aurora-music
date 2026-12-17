@@ -8,8 +8,8 @@ from app.config import settings
 from app.providers.base import Track
 from app.providers import audius, deezer, itunes, soundcloud, youtube, spotify, internet_archive, wikimedia_commons, openverse
 
-PROVIDER_TIMEOUT_SECONDS = 12
-SEARCH_CACHE_TTL_SECONDS = 45
+PROVIDER_TIMEOUT_SECONDS = 18
+SEARCH_CACHE_TTL_SECONDS = 300
 SEARCH_CACHE_MAX_ENTRIES = 128
 _SEARCH_CACHE: dict[str, tuple[float, dict]] = {}
 _SEARCH_INFLIGHT: dict[str, asyncio.Task] = {}
@@ -113,7 +113,7 @@ def merge_tracks(groups: list[list[Track]], query: str = "") -> list[dict]:
             ],
         })
     if query:
-        results.sort(key=lambda row: relevance_score(query, row), reverse=True)
+        results.sort(key=lambda row: (-relevance_score(query, row), normalize(row.get("title", "")), normalize(row.get("artist", "")), min((normalize(source.get("name", "")) for source in row.get("sources", [])), default="")))
     return results
 
 

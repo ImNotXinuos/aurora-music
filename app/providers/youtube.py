@@ -49,12 +49,13 @@ async def search(query: str) -> list[Track]:
             if isinstance(row, dict) and (row.get("id") or {}).get("videoId")
         ]
         durations: dict[str, int] = {}
+        popularity: dict[str, float] = {}
         if video_ids:
             details_response = await client.get(
                 f"{API}/videos",
                 params={
                     "key": settings.youtube_api_key,
-                    "part": "contentDetails",
+                    "part": "contentDetails,statistics",
                     "id": ",".join(video_ids),
                 },
             )
@@ -65,6 +66,14 @@ async def search(query: str) -> list[Track]:
                 duration = parse_duration(details.get("duration"))
                 if video_id and duration:
                     durations[video_id] = duration
+                stats = item.get("statistics") or {}
+                try:
+                    views = max(0, int(stats.get("viewCount") or 0))
+                except (TypeError, ValueError):
+                    views = 0
+                if video_id and views:
+                    import math
+                    popularity[video_id] = min(100.0, math.log10(views + 1) * 12.5)
 
     tracks = []
     for row in rows:
@@ -83,5 +92,6 @@ async def search(query: str) -> list[Track]:
             artwork_url=thumb.get("url"),
             source="YouTube",
             source_url=f"https://www.youtube.com/watch?v={video_id}",
+            popularity_score=popularity.get(video_id),
         ))
     return tracks

@@ -26,10 +26,11 @@ from app.providers.audius import resolve_verified_download
 from app.providers.ccmixter import resolve_download as resolve_ccmixter_download
 from app.providers.jamendo import resolve_download as resolve_jamendo_download
 from app.providers.freesound import resolve_download as resolve_freesound_download
+from app.providers.loc import resolve_download as resolve_loc_download
 from app.search import search_tracks
 
 dp = Dispatcher()
-DOWNLOAD_PATH = re.compile(r"^/api/download/(audius|archive|commons|openverse|ccmixter|jamendo|freesound)/([A-Za-z0-9_.-]{1,180})$")
+DOWNLOAD_PATH = re.compile(r"^/api/download/(audius|archive|commons|openverse|ccmixter|jamendo|freesound|loc)/([A-Za-z0-9_.-]{1,180})$")
 QUERY_RE = re.compile(r"(?m)^🔎 Запрос: (.*)$")
 MAX_AUDIO_BYTES = 48 * 1024 * 1024
 MAX_SOURCE_BYTES = 250 * 1024 * 1024
@@ -324,6 +325,8 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
             destination = await resolve_jamendo_download(track_id)
         elif provider == "freesound":
             destination = await resolve_freesound_download(track_id)
+        elif provider == "loc":
+            destination = await resolve_loc_download(track_id)
         else:
             destination = None
         logging.info("download: resolver finished provider=%s available=%s", provider, bool(destination))

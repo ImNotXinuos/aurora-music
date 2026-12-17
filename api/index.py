@@ -16,6 +16,7 @@ from app.providers.audius import resolve_verified_download
 from app.providers.ccmixter import resolve_download as resolve_ccmixter_download
 from app.providers.jamendo import resolve_download as resolve_jamendo_download
 from app.providers.freesound import resolve_download as resolve_freesound_download
+from app.providers.loc import resolve_download as resolve_loc_download
 from app.providers.internet_archive import resolve_download as resolve_archive_download
 from app.providers.wikimedia_commons import resolve_download as resolve_commons_download
 from app.providers.openverse import resolve_download as resolve_openverse_download

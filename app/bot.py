@@ -362,8 +362,10 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
         except Exception:
             logging.exception("SEND_DIAG Telegram URL fetch failed; switching to streamed upload")
 
+        logging.warning("SEND_DIAG fallback HTTP GET starting")
         async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=15), follow_redirects=True) as client:
             async with client.stream("GET", destination) as response:
+                logging.warning("SEND_DIAG fallback response received status=%s content_length=%s content_type=%s", response.status_code, response.headers.get("content-length"), response.headers.get("content-type"))
                 logging.info("download: file response status=%s", response.status_code)
                 response.raise_for_status()
                 content_type = response.headers.get("content-type", "").lower()
@@ -399,8 +401,11 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
                         stderr=asyncio.subprocess.DEVNULL,
                     )
                     try:
+                        logging.warning("SEND_DIAG streamed compression started expected_size=%s", expected_size)
                         async for chunk in response.aiter_bytes(chunk_size=256 * 1024):
                             source_size += len(chunk)
+                            if source_size and source_size % (5 * 1024 * 1024) < len(chunk):
+                                logging.warning("SEND_DIAG streamed download progress bytes=%s", source_size)
                             if source_size > MAX_SOURCE_BYTES:
                                 process.kill()
                                 await process.wait()
@@ -410,6 +415,7 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
                             await process.stdin.drain()
                         process.stdin.close()
                         await process.wait()
+                        logging.warning("SEND_DIAG streamed compression finished source_bytes=%s returncode=%s", source_size, process.returncode)
                     except Exception:
                         if process.returncode is None:
                             process.kill()
@@ -422,7 +428,9 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
                 else:
                     iterator = response.aiter_bytes(chunk_size=256 * 1024)
                     try:
+                        logging.warning("SEND_DIAG waiting for first audio chunk")
                         first_chunk = await anext(iterator)
+                        logging.warning("SEND_DIAG first audio chunk received bytes=%s", len(first_chunk))
                     except StopAsyncIteration:
                         await progress.edit_text("Источник вернул пустой файл.")
                         return
@@ -437,11 +445,14 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
                             return
                         async for chunk in iterator:
                             source_size += len(chunk)
+                            if source_size and source_size % (5 * 1024 * 1024) < len(chunk):
+                                logging.warning("SEND_DIAG file download progress bytes=%s", source_size)
                             if source_size > MAX_SOURCE_BYTES:
                                 await progress.edit_text("Исходный файл слишком большой для обработки (250 МБ). Выбери другую версию.")
                                 return
                             audio_file.write(chunk)
 
+        logging.warning("SEND_DIAG source download finished bytes=%s", source_size)
         send_path = compressed_path or temp_path
         send_extension = ".mp3" if compressed_path else extension
         if temp_path and os.path.getsize(temp_path) > MAX_AUDIO_BYTES:
@@ -468,7 +479,9 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
         filename = f"{title} - {artist}{send_extension}"
         upload = FSInputFile(send_path, filename=filename, chunk_size=1024 * 1024)
 
+        logging.warning("SEND_DIAG prepared upload source_bytes=%s upload_bytes=%s extension=%s", source_size, os.path.getsize(send_path), send_extension)
         logging.info("download: received bytes=%s sent_bytes=%s extension=%s", source_size, os.path.getsize(send_path), send_extension)
+        logging.warning("SEND_DIAG Telegram file upload starting")
         if send_extension in {".mp3", ".m4a"}:
             try:
                 sent_message = await callback.bot.send_audio(
@@ -500,6 +513,7 @@ async def _send_track(callback: CallbackQuery, track: dict, provider: str, track
                 logging.info("audio cache: saved Telegram file_id provider=%s track_id=%s", provider, track_id)
             except Exception:
                 logging.exception("audio cache: save failed")
+        logging.warning("SEND_DIAG Telegram file upload completed")
         logging.info("download: Telegram upload completed")
         await progress.delete()
     finally:

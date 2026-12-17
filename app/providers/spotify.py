@@ -57,7 +57,7 @@ async def search(query: str) -> list[Track]:
             return []
         response = await client.get(
             f"{API}/search",
-            params={"q": query, "type": "track", "limit": 10},
+            params={"q": query, "type": "track", "limit": 50},
             headers={"Authorization": f"Bearer {token}"},
         )
         response.raise_for_status()

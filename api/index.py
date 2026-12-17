@@ -19,6 +19,7 @@ from app.providers.freesound import resolve_download as resolve_freesound_downlo
 from app.providers.loc import resolve_download as resolve_loc_download
 from app.providers.soundcloud import resolve_download as resolve_soundcloud_download
 from app.providers.europeana import resolve_download as resolve_europeana_download
+from app.providers.uncommon_ear import resolve_download as resolve_uncommon_ear_download
 from app.providers.internet_archive import resolve_download as resolve_archive_download
 from app.providers.wikimedia_commons import resolve_download as resolve_commons_download
 from app.providers.openverse import resolve_download as resolve_openverse_download
@@ -209,6 +210,17 @@ async def download_europeana(record_key: str):
         destination = None
     if not destination:
         raise HTTPException(status_code=404, detail="Europeana не предоставила доступный аудиофайл с открытой лицензией.")
+    return RedirectResponse(destination, status_code=302)
+
+
+@app.get("/api/download/uncommon-ear/{track_id}")
+async def download_uncommon_ear(track_id: str):
+    try:
+        destination = await resolve_uncommon_ear_download(track_id)
+    except Exception:
+        destination = None
+    if not destination:
+        raise HTTPException(status_code=404, detail="Uncommon Ear не предоставил разрешённый CC0 аудиофайл.")
     return RedirectResponse(destination, status_code=302)
 
 

@@ -9,7 +9,7 @@ from app.providers.base import Track
 from app.providers import audius, deezer, itunes, soundcloud, youtube, spotify, internet_archive, wikimedia_commons, openverse, ccmixter, jamendo, freesound, loc, europeana
 
 PROVIDER_TIMEOUT_SECONDS = 18
-SEARCH_CACHE_TTL_SECONDS = 300
+SEARCH_CACHE_TTL_SECONDS = 3600
 SEARCH_CACHE_MAX_ENTRIES = 128
 _SEARCH_CACHE: dict[str, tuple[float, dict]] = {}
 _SEARCH_INFLIGHT: dict[str, asyncio.Task] = {}

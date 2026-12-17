@@ -36,7 +36,7 @@ DOWNLOAD_PATH = re.compile(r"^/api/download/(audius|archive|commons|openverse|cc
 QUERY_RE = re.compile(r"(?m)^🔎 Запрос: (.*)$")
 MAX_AUDIO_BYTES = 48 * 1024 * 1024
 MAX_SOURCE_BYTES = 250 * 1024 * 1024
-SEARCH_CACHE_TTL = 600
+SEARCH_CACHE_TTL = 3600
 SEARCH_CACHE: dict[tuple[int, str], tuple[float, list[dict]]] = {}
 AUDIO_CACHE_DB = os.getenv("AUDIO_CACHE_DB_PATH", "/tmp/aurora_audio_cache.sqlite3")
 

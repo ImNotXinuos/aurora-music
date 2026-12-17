@@ -88,6 +88,17 @@ async def _inspect_original(client: httpx.AsyncClient, track_ids: list[str]) -> 
     return quality
 
 
+def _popularity(value: Any) -> float | None:
+    try:
+        count = max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return None
+    if not count:
+        return None
+    import math
+    return min(100.0, math.log10(count + 1) * 14.0)
+
+
 async def search(query: str) -> list[Track]:
     async with httpx.AsyncClient(timeout=TIMEOUT, headers=_headers()) as client:
         response = await client.get(
@@ -135,6 +146,7 @@ async def search(query: str) -> list[Track]:
             download_url=f"/api/download/audius/{track_id}" if can_download else None,
             lossless=lossless,
             provider_track_id=track_id or None,
+            popularity_score=_popularity(row.get("play_count") or row.get("playCount") or 0),
         ))
     return tracks
 

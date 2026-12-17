@@ -14,6 +14,7 @@ class Track:
     download_url: str | None = None
     lossless: bool = False
     provider_track_id: str | None = None
+    popularity_score: float | None = None
 
 class MusicProvider(Protocol):
     name: str

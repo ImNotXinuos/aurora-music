@@ -57,6 +57,17 @@ async def _access_token(client: httpx.AsyncClient) -> str | None:
         return token
 
 
+def _popularity(value) -> float | None:
+    try:
+        count = max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return None
+    if not count:
+        return None
+    import math
+    return min(100.0, math.log10(count + 1) * 14.0)
+
+
 async def search(query: str) -> list[Track]:
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         token = await _access_token(client)
@@ -101,6 +112,7 @@ async def search(query: str) -> list[Track]:
             downloadable=can_download,
             download_url=f"/api/download/soundcloud/{track_id}" if can_download else None,
             provider_track_id=str(track_id) if can_download else None,
+            popularity_score=_popularity(row.get("playback_count") or row.get("playbackCount") or 0),
         ))
     return tracks
 

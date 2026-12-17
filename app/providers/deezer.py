@@ -25,6 +25,7 @@ def parse_rows(rows: list[dict]) -> list[Track]:
             artwork_url=album.get("cover_xl") or album.get("cover_big") or album.get("cover_medium"),
             source="Deezer catalog",
             source_url=row.get("link") if isinstance(row.get("link"), str) else "https://www.deezer.com",
+            popularity_score=min(100.0, max(0.0, float(row.get("rank") or 0) / 10000.0)),
         ))
     return tracks
 

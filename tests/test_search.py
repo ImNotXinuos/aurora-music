@@ -123,7 +123,7 @@ def test_search_results_are_cached_for_repeat_queries(monkeypatch):
 
     async def fake_provider(query):
         calls["count"] += 1
-        return [Track("Night Drive", "Artist", source="Test")]
+        return [Track("Night Drive", "Artist", source="Test", popularity_score=80, downloadable=True, download_url="/api/download/audius/1")]
 
     monkeypatch.setattr(search_module, "PROVIDERS", (("Test", fake_provider, True),))
     search_module._SEARCH_CACHE.clear()
@@ -192,3 +192,46 @@ def test_catalogue_only_tracks_are_not_selectable():
     assert len(visible) == 1
     assert visible[0]["title"] == "Playable result"
     assert "Catalogue result" not in text
+
+
+
+def test_deezer_rank_becomes_popularity_score():
+    from app.providers.deezer import parse_rows
+
+    tracks = parse_rows([{
+        "id": 123, "title": "Around the World", "duration": 427, "rank": 850000,
+        "link": "https://www.deezer.com/track/123",
+        "artist": {"name": "Daft Punk"}, "album": {},
+    }])
+    assert tracks[0].popularity_score == 85.0
+
+
+def test_search_keeps_only_relevant_popular_downloadable_music(monkeypatch):
+    import app.search as search_module
+
+    async def fake_provider(query):
+        return [
+            Track("Around the World", "Daft Punk", source="Audius",
+                  downloadable=True, download_url="/api/download/audius/popular",
+                  popularity_score=80),
+            Track("Bird Sound Effect", "Nature Archive", source="Audius",
+                  downloadable=True, download_url="/api/download/audius/noise",
+                  popularity_score=95),
+            Track("Around the World", "Daft Punk", source="SoundCloud",
+                  downloadable=True, download_url="/api/download/soundcloud/low",
+                  popularity_score=10),
+        ]
+
+    monkeypatch.setattr(search_module, "PROVIDERS", (("Test music", fake_provider, True),))
+    search_module._SEARCH_CACHE.clear()
+    payload = asyncio.run(search_module.search_tracks_with_status("Around the World"))
+    assert [row["title"] for row in payload["results"]] == ["Around the World"]
+    assert payload["results"][0]["popularity_score"] >= search_module.POPULARITY_MIN_SCORE
+
+
+def test_default_search_uses_music_catalogues_only():
+    import app.search as search_module
+
+    names = [name for name, _, _ in search_module.PROVIDERS]
+    assert names == ["Deezer", "Spotify", "YouTube Music", "Audius", "SoundCloud"]
+    assert all("Freesound" not in name and "Archive" not in name for name in names)

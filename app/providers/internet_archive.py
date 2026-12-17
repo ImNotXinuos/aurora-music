@@ -28,15 +28,18 @@ def _audio_file(files: list[dict]) -> dict | None:
         lower = name.lower()
         if item.get("private") == "true" or not any(lower.endswith(ext) for ext in AUDIO_EXTENSIONS):
             continue
-        size = int(item.get("size") or 0)
-        # Prefer a ready-to-send public audio rendition over a huge source master.
-        # Derivative MP3/OGG/M4A files are valid when the archive exposes them.
-        under_telegram_limit = 0 < size <= 48 * 1024 * 1024
+        try:
+            size = int(item.get("size") or 0)
+        except (TypeError, ValueError):
+            continue
+        # Never offer an oversized source and then make the user wait for transcoding.
+        # Only return a pre-existing compact rendition that fits Telegram's upload limit.
+        if size <= 0 or size > 48 * 1024 * 1024:
+            continue
         extension_rank = 0 if lower.endswith(".mp3") else 1 if lower.endswith((".m4a", ".ogg", ".oga")) else 2
         original_rank = 0 if str(item.get("source") or "").lower() == "original" else 1
-        candidates.append(((0 if under_telegram_limit else 1, extension_rank, size or 10**18, original_rank), item))
+        candidates.append(((extension_rank, size, original_rank), item))
     return min(candidates, key=lambda pair: pair[0])[1] if candidates else None
-
 
 async def _metadata(client: httpx.AsyncClient, identifier: str) -> tuple[dict, dict] | None:
     response = await client.get(f"{METADATA_API}/{quote(identifier, safe='')}")
